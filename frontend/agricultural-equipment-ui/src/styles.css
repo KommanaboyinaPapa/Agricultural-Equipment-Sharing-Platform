@@ -1,0 +1,7 @@
+:root{--bs-success:#287a4b;--bs-success-rgb:40,122,75}
+body{background:#f7f8f5;color:#26352d}
+.card{border-color:#e7e5dc}
+.btn-success{background:#287a4b;border-color:#287a4b}
+.btn-success:hover{background:#205f3b;border-color:#205f3b}
+.text-success{color:#287a4b!important}
+@media (max-width: 991.98px){aside.min-vh-100{min-height:auto!important}}

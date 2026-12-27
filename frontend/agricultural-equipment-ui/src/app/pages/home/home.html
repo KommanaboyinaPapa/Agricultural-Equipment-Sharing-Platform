@@ -1,0 +1,43 @@
+<section class="hero">
+  <div class="container py-5">
+    <div class="row align-items-center py-5">
+      <div class="col-lg-7 text-white">
+        <span class="badge bg-warning text-dark mb-3">Farm smarter. Grow together.</span>
+        <h1 class="display-4 fw-bold">Equipment that works as hard as you do</h1>
+        <p class="lead mt-3">Rent trusted agricultural machinery from local owners, when and where you need it.</p>
+        <form class="search-panel row g-2 mt-4" (ngSubmit)="search()">
+          <div class="col-md-5"><input class="form-control form-control-lg" [(ngModel)]="query" name="query" placeholder="Search tractors, harvesters..."></div>
+          <div class="col-md-4"><select class="form-select form-select-lg" [(ngModel)]="district" name="district"><option value="">All districts</option><option>Nashik</option><option>Pune</option><option>Nagpur</option></select></div>
+          <div class="col-md-3"><button class="btn btn-warning btn-lg w-100" [routerLink]="['/equipment']" [queryParams]="{q: query, district: district}"><i class="bi bi-search"></i> Search</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="container py-5">
+  <div class="d-flex justify-content-between align-items-end mb-4"><div><h2 class="fw-bold">Browse by category</h2><p class="text-muted mb-0">Find the right machine for every season.</p></div></div>
+  <div class="row g-3">
+    @for (category of categories; track category.id) {
+      <div class="col-6 col-md-3"><a [routerLink]="['/equipment']" [queryParams]="{category: category.name}" class="category-card text-decoration-none"><i class="bi {{category.icon}}"></i><h5>{{category.name}}</h5><small>{{category.count}} listings</small></a></div>
+    }
+  </div>
+</section>
+<section class="bg-light py-5"><div class="container">
+  <div class="d-flex justify-content-between align-items-end mb-4"><h2 class="fw-bold mb-0">Featured equipment</h2><a routerLink="/equipment" class="btn btn-outline-success">View all</a></div>
+  <div class="row g-4">
+    @for (item of equipment.slice(0,3); track item.id) {
+      <div class="col-md-4">
+        <div class="card h-100 equipment-card">
+          <img [src]="item.image" [alt]="item.name">
+          <div class="card-body">
+            <span class="badge text-bg-success-subtle text-success">{{item.category}}</span>
+            <h5 class="mt-2">{{item.name}}</h5>
+            <p class="text-muted mb-2"><i class="bi bi-geo-alt"></i> {{item.district}}</p>
+            <div class="d-flex justify-content-between align-items-center"><strong class="text-success">₹{{item.baseRent}}<small>/day</small></strong><span><i class="bi bi-star-fill text-warning"></i> {{item.rating}}</span></div>
+            <a [routerLink]="['/equipment', item.id]" class="btn btn-success w-100 mt-3">View details</a>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</div></section>

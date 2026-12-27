@@ -1,0 +1,9 @@
+<div class="timeline" *ngIf="!isSpecial(); else special">
+  @for(step of steps; track step; let i=$index){
+    <div class="timeline-step" [class.done]="i < index(status)" [class.current]="i === index(status)">
+      <span class="timeline-dot"><i class="bi" [ngClass]="i < index(status)?'bi-check':'bi-circle'"></i></span>
+      <small>{{step==='InUse'?'In use':step}}</small>
+    </div>
+  }
+</div>
+<ng-template #special><div class="alert py-2 mb-0" [class.alert-danger]="status==='Rejected'" [class.alert-secondary]="status==='Cancelled'">Booking {{status}}</div></ng-template>

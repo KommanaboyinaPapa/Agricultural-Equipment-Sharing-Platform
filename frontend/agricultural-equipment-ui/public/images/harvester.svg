@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" role="img" aria-label="Combine Harvester illustration">
+  <rect width="800" height="480" fill="#f3f6ec"/>
+  <rect y="365" width="800" height="115" fill="#e4e8c9"/>
+  <g transform="translate(130,120)">
+    <rect x="130" y="70" width="310" height="125" rx="18" fill="#2f855a"/>
+    <rect x="190" y="10" width="115" height="75" rx="10" fill="#38a169"/>
+    <rect x="206" y="22" width="84" height="48" rx="6" fill="#c6f6d5"/>
+    <path d="M40 165 L135 125 L135 195 L40 205 Z" fill="#d69e2e"/>
+    <rect x="20" y="158" width="42" height="54" rx="8" fill="#b7791f"/>
+    <path d="M370 70 L490 25 L505 42 L405 90 Z" fill="#276749"/>
+    <circle cx="205" cy="212" r="56" fill="#1a202c"/>
+    <circle cx="205" cy="212" r="28" fill="#ecc94b"/>
+    <circle cx="405" cy="224" r="42" fill="#1a202c"/>
+    <circle cx="405" cy="224" r="20" fill="#ecc94b"/>
+  </g>
+</svg>
