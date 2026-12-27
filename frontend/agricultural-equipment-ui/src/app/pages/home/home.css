@@ -1,6 +1,89 @@
-.hero{background:linear-gradient(90deg,rgba(20,62,43,.94),rgba(20,62,43,.62)),url('/images/hero-farm.svg') center/cover;min-height:520px}
-.search-panel{background:white;border-radius:.75rem;padding:1rem}
-.category-card{display:block;background:white;border:1px solid #e6e2d8;border-radius:.75rem;padding:1.5rem;text-align:center;color:#234532;height:100%;transition:.2s}
-.category-card:hover{transform:translateY(-4px);box-shadow:0 .5rem 1.5rem rgba(0,0,0,.08)}
-.category-card i{font-size:2.25rem;color:#2f6b49}
-.equipment-card img{height:220px;object-fit:cover}
+.hero {
+  background-color: var(--agri-forest);
+  background-image: linear-gradient(100deg, rgba(17, 57, 43, 0.94) 45%, rgba(23, 76, 58, 0.8) 100%), url('/images/hero-farm.svg');
+  background-size: cover;
+  background-position: center;
+  min-height: 490px;
+  display: flex;
+  align-items: center;
+}
+
+.hero-subtitle {
+  color: rgba(255, 255, 255, 0.88);
+  max-width: 54ch;
+}
+
+.search-panel {
+  background: #ffffff;
+  border-radius: 0.95rem;
+  padding: 0.9rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.hero-summary-card {
+  background: rgba(17, 57, 43, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 1rem;
+  padding: 1.5rem;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.hero-summary-label {
+  color: var(--agri-gold);
+  letter-spacing: 0.06em;
+}
+
+.category-card {
+  display: block;
+  background: var(--agri-surface);
+  border: 1px solid var(--agri-border);
+  border-radius: 0.95rem;
+  padding: 1.5rem 1.25rem;
+  text-align: center;
+  color: var(--agri-text);
+  height: 100%;
+}
+
+.category-icon-wrap {
+  display: inline-grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 0.85rem;
+  background-color: var(--agri-sage);
+  color: var(--agri-forest);
+  font-size: 1.6rem;
+}
+
+.featured-band {
+  background-color: var(--agri-sage);
+  border-top: 1px solid var(--agri-border);
+  border-bottom: 1px solid var(--agri-border);
+}
+
+.equipment-card img {
+  height: 210px;
+  width: 100%;
+  object-fit: cover;
+}
+
+.equipment-img-fallback {
+  height: 210px;
+  background-color: var(--agri-sage);
+  color: var(--agri-forest);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.workflow-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 0.65rem;
+  background-color: var(--agri-sage);
+  color: var(--agri-forest);
+  font-weight: 700;
+}

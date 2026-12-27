@@ -1,0 +1,45 @@
+.agri-navbar {
+  background-color: var(--agri-forest);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-top: 0.65rem;
+  padding-bottom: 0.65rem;
+  box-shadow: 0 2px 12px rgba(17, 57, 43, 0.14);
+}
+
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 0.65rem;
+  background-color: rgba(255, 255, 255, 0.14);
+  color: var(--agri-gold);
+  font-size: 1.15rem;
+}
+
+.brand-title {
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1.05rem;
+  line-height: 1.1;
+}
+
+.brand-subtitle {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.agri-navbar .nav-link {
+  color: rgba(255, 255, 255, 0.84);
+  font-weight: 500;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.5rem;
+}
+
+.agri-navbar .nav-link:hover,
+.agri-navbar .nav-link.active {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.12);
+}

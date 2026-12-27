@@ -1,9 +1,63 @@
-import { Injectable } from '@angular/core';
-import { Payment } from '../models/platform.models';
-import { PlatformService } from './platform.service';
-@Injectable({providedIn:'root'})
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, map } from 'rxjs';
+import { environment } from '../../environments/environment';
+import {
+  ApiResponse,
+  DepositSettlementRequestDto,
+  InitiatePaymentRequestDto,
+  PaymentRecordDto
+} from '../models/platform.models';
+import { unwrapApiResponse } from './api-utils';
+
+@Injectable({ providedIn: 'root' })
 export class PaymentService {
-  payments$;
-  constructor(private platform:PlatformService){this.payments$=this.platform.payments$;}
-  add(payment:Payment){this.platform.addPayment(payment);}
+  private readonly http = inject(HttpClient);
+  private readonly paymentsUrl = `${environment.apiBaseUrl}/api/payments`;
+  private readonly bookingsUrl = `${environment.apiBaseUrl}/api/bookings`;
+
+  initiateMockPayment(payload: InitiatePaymentRequestDto): Observable<PaymentRecordDto> {
+    const body: InitiatePaymentRequestDto = {
+      bookingId: Number(payload.bookingId),
+      method: payload.method.trim(),
+      simulateFailure: Boolean(payload.simulateFailure),
+      notes: payload.notes?.trim() || null
+    };
+
+    return this.http.post<ApiResponse<PaymentRecordDto>>(`${this.paymentsUrl}/mock`, body).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to process mock payment.'))
+    );
+  }
+
+  settleDeposit(payload: DepositSettlementRequestDto): Observable<PaymentRecordDto> {
+    const body: DepositSettlementRequestDto = {
+      bookingId: Number(payload.bookingId),
+      deductionAmount: payload.deductionAmount !== undefined && payload.deductionAmount !== null
+        ? Number(payload.deductionAmount)
+        : null,
+      reason: payload.reason?.trim() || null
+    };
+
+    return this.http.post<ApiResponse<PaymentRecordDto>>(`${this.paymentsUrl}/deposit-settlement`, body).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to settle security deposit.'))
+    );
+  }
+
+  getMyPayments(): Observable<PaymentRecordDto[]> {
+    return this.http.get<ApiResponse<PaymentRecordDto[]>>(`${this.paymentsUrl}/my`).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to load payment history.'))
+    );
+  }
+
+  getAllForAdmin(): Observable<PaymentRecordDto[]> {
+    return this.http.get<ApiResponse<PaymentRecordDto[]>>(`${this.paymentsUrl}/admin`).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to load platform payment records.'))
+    );
+  }
+
+  getBookingPayments(bookingId: number): Observable<PaymentRecordDto[]> {
+    return this.http.get<ApiResponse<PaymentRecordDto[]>>(`${this.bookingsUrl}/${bookingId}/payments`).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to load booking payment records.'))
+    );
+  }
 }

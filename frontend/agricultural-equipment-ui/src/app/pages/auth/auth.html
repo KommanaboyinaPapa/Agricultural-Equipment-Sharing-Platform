@@ -1,5 +1,114 @@
-<div class="container py-5"><div class="row justify-content-center"><div class="col-md-5"><div class="card p-4 shadow-sm"><div class="text-center mb-4"><i class="bi bi-tree text-success fs-1"></i><h2>{{mode==='login'?'Welcome back':'Create your account'}}</h2></div>
-<div class="btn-group w-100 mb-3"><button type="button" class="btn" [class.btn-success]="mode==='login'" [class.btn-outline-success]="mode!=='login'" (click)="setMode('login')">Login</button><button type="button" class="btn" [class.btn-success]="mode==='register'" [class.btn-outline-success]="mode!=='register'" (click)="setMode('register')">Register</button></div>
-<form [formGroup]="form" (ngSubmit)="submit()"><div *ngIf="mode==='register'" class="mb-3"><label class="form-label">Full name</label><input class="form-control" formControlName="name"></div><label class="form-label">Email</label><input class="form-control mb-3" formControlName="email"><label class="form-label">Password</label><input type="password" class="form-control mb-3" formControlName="password"><label class="form-label">Role</label><select class="form-select mb-3" formControlName="role"><option>Farmer</option><option>Owner</option><option *ngIf="mode==='login'">Admin</option></select><button class="btn btn-success w-100">{{mode==='login'?'Login':'Register'}}</button></form>
-<div *ngIf="authError" class="alert alert-danger mt-3 mb-0" role="alert">{{authError}}</div>
-<div class="alert alert-light mt-3 mb-0 small">Frontend-only mock authentication. Login demo credentials: farmer@example.com, owner@example.com or admin@example.com with password "password".</div></div></div></div></div>
+<div class="container py-4 py-lg-5">
+  <div class="row justify-content-center align-items-stretch g-4">
+    <div class="col-lg-5 d-none d-lg-flex">
+      <div class="card p-4 p-xl-5 w-100 justify-content-between text-white" style="background-color:var(--agri-forest);border-color:var(--agri-forest-dark)">
+        <div>
+          <span class="agri-badge-gold mb-3"><i class="bi bi-tree-fill"></i> AgriShare Andhra Pradesh</span>
+          <h2 class="text-white fw-bold mt-2 mb-3">Seasonal equipment access built for farmers and owners</h2>
+          <p class="small mb-4" style="color:rgba(255,255,255,0.82)">
+            Manage verified machinery listings, date-range availability, transparent booking breakdowns, and documented inspections across all 28 districts.
+          </p>
+        </div>
+        <ul class="list-unstyled small d-grid gap-3 mb-0" style="color:rgba(255,255,255,0.9)">
+          <li class="d-flex gap-2"><i class="bi bi-check-circle-fill text-warning"></i> Role-specific portals for Farmers &amp; Owners</li>
+          <li class="d-flex gap-2"><i class="bi bi-check-circle-fill text-warning"></i> Canonical 28 AP district location filtering</li>
+          <li class="d-flex gap-2"><i class="bi bi-check-circle-fill text-warning"></i> JWT-secured session management</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="col-md-8 col-lg-5">
+      <div class="card p-4 p-lg-5 h-100">
+        <div class="text-center mb-4">
+          <span class="d-inline-grid mb-2" style="width:48px;height:48px;place-items:center;border-radius:0.8rem;background-color:var(--agri-sage);color:var(--agri-forest)">
+            <i class="bi bi-tree-fill fs-4"></i>
+          </span>
+          <h2 class="mb-1">{{ mode() === 'login' ? 'Welcome back' : 'Create your account' }}</h2>
+          <p class="text-muted small mb-0">{{ mode() === 'login' ? 'Sign in to continue to your AgriShare portal' : 'Join AgriShare as a Farmer or Equipment Owner' }}</p>
+        </div>
+
+        <div class="btn-group w-100 mb-3" role="group" aria-label="Authentication mode">
+          <button
+            type="button"
+            class="btn"
+            [class.btn-success]="mode() === 'login'"
+            [class.btn-outline-success]="mode() !== 'login'"
+            [disabled]="submitting()"
+            (click)="setMode('login')">
+            Login
+          </button>
+          <button
+            type="button"
+            class="btn"
+            [class.btn-success]="mode() === 'register'"
+            [class.btn-outline-success]="mode() !== 'register'"
+            [disabled]="submitting()"
+            (click)="setMode('register')">
+            Register
+          </button>
+        </div>
+
+        <div *ngIf="statusMessage()" class="alert alert-info mb-3" role="status">
+          {{ statusMessage() }}
+        </div>
+
+        <form [formGroup]="form" (ngSubmit)="submit()">
+          <div *ngIf="mode() === 'register'" class="mb-3">
+            <label class="form-label small fw-semibold" for="authFullName">Full name</label>
+            <input id="authFullName" class="form-control" formControlName="name" autocomplete="name" placeholder="Enter your full name" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="authEmail">Email</label>
+            <input id="authEmail" type="email" class="form-control" formControlName="email" autocomplete="email" placeholder="you@example.com" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="authPassword">Password</label>
+            <input
+              id="authPassword"
+              type="password"
+              class="form-control"
+              formControlName="password"
+              [attr.autocomplete]="mode() === 'register' ? 'new-password' : 'current-password'" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="authRole">Role</label>
+            <select id="authRole" class="form-select" formControlName="role">
+              <option value="Farmer">Farmer</option>
+              <option value="Owner">Owner</option>
+              <option *ngIf="mode() === 'login'" value="Admin">Admin</option>
+            </select>
+          </div>
+
+          <ng-container *ngIf="mode() === 'register'">
+            <div class="mb-3">
+              <label class="form-label small fw-semibold" for="authPhone">Phone number <span class="text-muted fw-normal">(optional)</span></label>
+              <input id="authPhone" class="form-control" formControlName="phoneNumber" autocomplete="tel" placeholder="+91 9876543210" />
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label small fw-semibold" for="authDistrict">District <span class="text-muted fw-normal">(optional)</span></label>
+              <select id="authDistrict" class="form-select" formControlName="district" aria-label="Registration district">
+                <option value="">Select district (optional)</option>
+                @for (d of districts; track d) {
+                  <option [value]="d">{{ d }}</option>
+                }
+              </select>
+            </div>
+          </ng-container>
+
+          <button type="submit" class="btn btn-success w-100 py-2" [disabled]="submitting()">
+            <span *ngIf="submitting()" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            {{ submitting() ? (mode() === 'login' ? 'Logging in...' : 'Registering...') : (mode() === 'login' ? 'Login' : 'Register') }}
+          </button>
+        </form>
+
+        <div *ngIf="authError()" class="alert alert-danger mt-3 mb-0" role="alert">
+          {{ authError() }}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

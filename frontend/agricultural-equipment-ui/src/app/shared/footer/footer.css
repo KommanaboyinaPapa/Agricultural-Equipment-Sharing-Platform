@@ -1,0 +1,44 @@
+.agri-footer {
+  background-color: var(--agri-forest-dark);
+  color: rgba(255, 255, 255, 0.85);
+  border-top: 3px solid var(--agri-green);
+}
+
+.footer-brand-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 0.55rem;
+  background-color: rgba(255, 255, 255, 0.12);
+  color: var(--agri-gold);
+}
+
+.footer-copy {
+  color: rgba(255, 255, 255, 0.72);
+  max-width: 36ch;
+}
+
+.footer-heading {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--agri-gold);
+  margin-bottom: 0.75rem;
+}
+
+.footer-link {
+  color: rgba(255, 255, 255, 0.82);
+  text-decoration: none;
+}
+
+.footer-link:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+.footer-bottom {
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.65);
+}

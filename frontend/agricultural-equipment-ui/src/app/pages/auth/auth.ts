@@ -1,24 +1,148 @@
-import { Component } from '@angular/core'; import { CommonModule } from '@angular/common'; import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms'; import { ActivatedRoute, Router } from '@angular/router'; import { AuthService } from '../../services/auth.service'; import { Role } from '../../models/platform.models';
-@Component({standalone:true,imports:[CommonModule,ReactiveFormsModule],templateUrl:'./auth.html'})
-export class Auth {
- mode='login'; role:Role='Farmer'; form;
- authError='';
- constructor(fb:FormBuilder,private auth:AuthService,private router:Router,route:ActivatedRoute){this.form=fb.nonNullable.group({name:[''],email:['', [Validators.required,Validators.email]],password:['',[Validators.required,Validators.minLength(6)]],role:['Farmer',Validators.required]});this.mode=route.snapshot.routeConfig?.path==='register'?'register':'login';}
- setMode(next: 'login' | 'register'){
-  this.mode = next;
-  this.authError = '';
-  if (next === 'register' && this.form.value.role === 'Admin') {
-   this.form.patchValue({ role: 'Farmer' });
+import { CommonModule } from '@angular/common';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription, finalize } from 'rxjs';
+import { Role, SelfRegisterRole } from '../../models/platform.models';
+import { ANDHRA_PRADESH_DISTRICTS } from '../../constants/districts';
+import { AuthService } from '../../services/auth.service';
+
+@Component({
+  standalone: true,
+  imports: [CommonModule, ReactiveFormsModule],
+  templateUrl: './auth.html'
+})
+export class Auth implements OnInit, OnDestroy {
+  private readonly fb = inject(FormBuilder);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private subs = new Subscription();
+
+  readonly mode = signal<'login' | 'register'>('login');
+  readonly authError = signal('');
+  readonly statusMessage = signal('');
+  readonly submitting = signal(false);
+  readonly districts = ANDHRA_PRADESH_DISTRICTS;
+
+  readonly form = this.fb.nonNullable.group({
+    name: ['', [Validators.maxLength(120)]],
+    email: ['', [Validators.required, Validators.email, Validators.maxLength(256)]],
+    password: ['', [Validators.required, Validators.maxLength(100)]],
+    role: ['Farmer' as Role, [Validators.required]],
+    phoneNumber: ['', [Validators.maxLength(30)]],
+    district: ['', [Validators.maxLength(100)]]
+  });
+
+  constructor() {
+    this.syncModeFromRoute();
   }
- }
- submit(){
-  const cleanName = (this.form.value.name || '').trim();
-  if(this.form.controls.email.invalid||this.form.controls.password.invalid||(this.mode==='register'&&!cleanName)){this.authError='Enter a valid name (for registration), email and a password of at least 6 characters.';return;}
-  const role=this.form.value.role as Role;
-  const ok=this.mode==='register'
-    ? this.auth.register(role,this.form.value.email!,this.form.value.password!,cleanName)
-    : this.auth.login(role,this.form.value.email!,this.form.value.password!);
-  if(!ok){this.authError=this.mode==='register'?'Registration could not be completed with those mock details.':'Mock credentials do not match the selected role.';return;}
-  this.router.navigate([role==='Owner'?'/owner':role==='Admin'?'/admin':'/farmer']);
- }
+
+  ngOnInit(): void {
+    this.subs.add(
+      this.route.url.subscribe(() => this.syncModeFromRoute())
+    );
+    this.subs.add(
+      this.route.queryParamMap.subscribe(params => {
+        const reason = params.get('reason');
+        if (reason === 'session-expired') {
+          this.statusMessage.set('Your session has expired. Please log in again.');
+        } else if (reason === 'password-changed') {
+          this.statusMessage.set('Password changed successfully. Please log in with your new password.');
+        }
+      })
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.subs.unsubscribe();
+  }
+
+  setMode(next: 'login' | 'register'): void {
+    this.mode.set(next);
+    this.authError.set('');
+    this.statusMessage.set('');
+    if (next === 'register' && this.form.controls.role.value === 'Admin') {
+      this.form.patchValue({ role: 'Farmer' });
+    }
+  }
+
+  submit(): void {
+    if (this.submitting()) {
+      return;
+    }
+
+    const currentMode = this.mode();
+    const cleanName = this.form.controls.name.value.trim();
+    const cleanEmail = this.form.controls.email.value.trim();
+    const password = this.form.controls.password.value;
+    const role = this.form.controls.role.value;
+
+    this.authError.set('');
+    this.statusMessage.set('');
+
+    if (currentMode === 'register' && cleanName.length < 2) {
+      this.authError.set('Enter a valid full name (at least 2 characters).');
+      return;
+    }
+
+    if (this.form.controls.email.invalid || !cleanEmail) {
+      this.authError.set('Enter a valid email address.');
+      return;
+    }
+
+    if (currentMode === 'register') {
+      if (password.length < 6) {
+        this.authError.set('Password must be at least 6 characters long.');
+        return;
+      }
+      if (role === 'Admin') {
+        this.form.patchValue({ role: 'Farmer' });
+        this.authError.set('Self-registration is permitted only for Farmer or Owner accounts.');
+        return;
+      }
+    } else if (!password) {
+      this.authError.set('Password is required.');
+      return;
+    }
+
+    this.submitting.set(true);
+
+    const request$ = currentMode === 'register'
+      ? this.auth.register({
+          fullName: cleanName,
+          email: cleanEmail,
+          password,
+          role: role as SelfRegisterRole,
+          phoneNumber: this.form.controls.phoneNumber.value.trim() || null,
+          district: this.form.controls.district.value.trim() || null
+        })
+      : this.auth.login({
+          email: cleanEmail,
+          password,
+          role
+        });
+
+    request$
+      .pipe(finalize(() => this.submitting.set(false)))
+      .subscribe({
+        next: user => {
+          const target = user.role === 'Owner' ? '/owner' : user.role === 'Admin' ? '/admin' : '/farmer';
+          void this.router.navigate([target]);
+        },
+        error: err => {
+          const fallback = currentMode === 'register'
+            ? 'Registration failed. Please check your details and try again.'
+            : 'Invalid email, password, or selected role.';
+          this.authError.set(this.auth.extractErrorMessage(err, fallback));
+        }
+      });
+  }
+
+  private syncModeFromRoute(): void {
+    const next = this.route.snapshot.routeConfig?.path === 'register' ? 'register' : 'login';
+    if (this.mode() !== next) {
+      this.setMode(next);
+    }
+  }
 }

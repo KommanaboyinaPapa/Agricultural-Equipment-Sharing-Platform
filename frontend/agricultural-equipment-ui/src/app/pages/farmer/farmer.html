@@ -1,7 +1,378 @@
-<div class="container-fluid"><div class="row"><aside class="col-lg-2 bg-dark text-white p-4 min-vh-100"><h5><i class="bi bi-tree"></i> Farmer</h5><div class="d-grid gap-2 mt-4"><button class="btn text-start text-white" (click)="tab='overview'"><i class="bi bi-grid"></i> Overview</button><button class="btn text-start text-white" (click)="tab='bookings'"><i class="bi bi-calendar-check"></i> My bookings</button><button class="btn text-start text-white" (click)="tab='payments'"><i class="bi bi-credit-card"></i> Payments</button><button class="btn text-start text-white" (click)="tab='reviews'"><i class="bi bi-star"></i> Reviews & disputes</button></div></aside>
-<main class="col-lg-10 p-4"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h2>{{tab|titlecase}}</h2><a routerLink="/equipment" class="btn btn-success">Browse equipment</a></div><div *ngIf="actionMessage" class="alert alert-info mt-3">{{actionMessage}}</div>
-<div *ngIf="tab==='overview'" class="row g-3 mt-2"><div class="col-md-4"><div class="card p-4"><small>Active bookings</small><h3>{{activeBookingsCount}}</h3></div></div><div class="col-md-4"><div class="card p-4"><small>Total spent</small><h3>₹{{totalSpent}}</h3></div></div><div class="col-md-4"><div class="card p-4"><small>Completed rentals</small><h3>{{completedRentalsCount}}</h3></div></div></div>
-<div *ngIf="tab==='bookings'" class="mt-4"><div class="card table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Equipment</th><th>Dates</th><th>Status timeline</th><th>Total</th><th>Actions</th></tr></thead><tbody>@for(b of bookings;track b.id){<tr><td>{{b.equipmentName}}</td><td>{{b.startDate}} – {{b.endDate}}</td><td style="min-width:280px"><app-booking-timeline [status]="b.status"></app-booking-timeline></td><td>₹{{b.total}}</td><td><button *ngIf="b.status==='Pending'||b.status==='Approved'" class="btn btn-sm btn-outline-danger" (click)="cancel(b)">Cancel</button></td></tr>}</tbody></table></div></div>
-<div *ngIf="tab==='payments'" class="mt-4"><div class="card p-3 table-responsive"><table class="table"><thead><tr><th>Booking</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead><tbody>@for(p of payments;track p.id){<tr><td>#{{p.bookingId}}</td><td>{{p.date}}</td><td>{{p.method}}</td><td>₹{{p.amount}}</td><td>{{p.status}}</td></tr>}</tbody></table></div><div class="card p-3 mt-3"><h5>Mock payment</h5><div class="row g-2"><div class="col-md-8"><select class="form-select" [(ngModel)]="selectedPaymentBooking"><option [ngValue]="0">Select booking</option><option *ngFor="let b of bookings" [ngValue]="b.id">#{{b.id}} {{b.equipmentName}}</option></select></div><div class="col-md-4"><button class="btn btn-success w-100" (click)="paySelected()">Pay selected with UPI</button></div></div></div></div>
-<div *ngIf="tab==='reviews'" class="row g-4 mt-2"><div class="col-md-6 card p-4"><h5>Leave a review</h5><select class="form-select mb-2" [(ngModel)]="selectedReviewBooking"><option [ngValue]="0">Select completed booking</option><option *ngFor="let b of bookings" [ngValue]="b.id" [disabled]="b.status !== 'Completed'">#{{b.id}} {{b.equipmentName}}</option></select><select class="form-select mb-2" [(ngModel)]="rating"><option [ngValue]="5">5 stars</option><option [ngValue]="4">4 stars</option><option [ngValue]="3">3 stars</option></select><textarea class="form-control mb-2" [(ngModel)]="comment" placeholder="Your review"></textarea><button class="btn btn-success" (click)="reviewSelected()">Submit review</button></div><div class="col-md-6 card p-4"><h5>Raise a dispute</h5><select class="form-select mb-2" [(ngModel)]="disputeBooking"><option [ngValue]="0">Select booking</option><option *ngFor="let b of bookings" [ngValue]="b.id">#{{b.id}} {{b.equipmentName}}</option></select><textarea class="form-control mb-2" [(ngModel)]="disputeReason"></textarea><button class="btn btn-outline-danger" (click)="dispute()">Submit dispute</button></div></div>
-</main></div></div>
+<div class="portal-shell">
+  <aside class="portal-sidebar">
+    <div class="portal-sidebar-brand">
+      <i class="bi bi-tree-fill text-warning fs-4"></i>
+      <div>
+        <h5>Farmer Portal</h5>
+        <div class="portal-sidebar-subtitle">AgriShare AP Rentals</div>
+      </div>
+    </div>
+    <nav class="portal-nav" aria-label="Farmer sections">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='overview'" (click)="tab='overview'">
+        <i class="bi bi-speedometer2"></i><span>Overview</span>
+      </button>
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='bookings'" (click)="tab='bookings'">
+        <i class="bi bi-calendar2-check"></i><span>My bookings</span>
+      </button>
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='payments'" (click)="tab='payments'">
+        <i class="bi bi-credit-card"></i><span>Payments</span>
+      </button>
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='reviews'" (click)="tab='reviews'">
+        <i class="bi bi-chat-square-text"></i><span>Reviews &amp; disputes</span>
+      </button>
+    </nav>
+  </aside>
+
+  <main class="portal-main">
+    <div class="portal-header">
+      <div>
+        <span class="agri-eyebrow mb-1"><i class="bi bi-person-check"></i> Farmer Workspace</span>
+        <h2 class="mb-0">{{tab|titlecase}}</h2>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-success btn-sm" (click)="refreshAll()" [disabled]="loadingBookings() || loadingDashboard()">
+          <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+        </button>
+        <a routerLink="/equipment" class="btn btn-success btn-sm">
+          <i class="bi bi-search me-1"></i>Browse equipment
+        </a>
+      </div>
+    </div>
+
+    <div *ngIf="actionMessage()" class="alert alert-success" role="status">{{actionMessage()}}</div>
+    <div *ngIf="actionError()" class="alert alert-danger" role="alert">{{actionError()}}</div>
+    <div *ngIf="bookingsError()" class="alert alert-danger d-flex justify-content-between align-items-center" role="alert">
+      <span>{{bookingsError()}}</span>
+      <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadBookings()">Retry</button>
+    </div>
+
+    <div *ngIf="tab==='overview'">
+      <div class="card p-3 mb-3">
+        <div class="row g-2 align-items-end">
+          <div class="col-sm-6 col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="farmerFilterStart">Start date</label>
+            <input id="farmerFilterStart" type="date" class="form-control form-control-sm" [(ngModel)]="filterStartDate" aria-label="Dashboard start date">
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="farmerFilterEnd">End date</label>
+            <input id="farmerFilterEnd" type="date" class="form-control form-control-sm" [(ngModel)]="filterEndDate" aria-label="Dashboard end date">
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="farmerFilterDistrict">District</label>
+            <select id="farmerFilterDistrict" class="form-select form-select-sm" [(ngModel)]="filterDistrict" aria-label="Farmer filter district">
+              <option value="">All districts</option>
+              @for (d of districts; track d) {
+                <option [value]="d">{{ d }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-sm-6 col-md-3 d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-success flex-fill" (click)="loadDashboard()">Apply filter</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="resetDashboardFilter()">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div *ngIf="loadingDashboard()" class="text-center py-4">
+        <div class="spinner-border text-success" role="status"><span class="visually-hidden">Loading dashboard...</span></div>
+      </div>
+
+      <ng-container *ngIf="!loadingDashboard()">
+        <div class="row g-3">
+          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Total bookings</div><div class="agri-kpi-value">{{dashboard()?.totalBookings ?? bookings().length}}</div></div></div>
+          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Pending</div><div class="agri-kpi-value">{{dashboard()?.pendingBookings ?? 0}}</div></div></div>
+          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Active (Approved/InUse/Returned)</div><div class="agri-kpi-value">{{activeBookingsCount()}}</div></div></div>
+          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Completed rentals</div><div class="agri-kpi-value">{{completedRentalsCount()}}</div></div></div>
+          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Approved (current)</div><div class="agri-kpi-value">{{approvedBookingsCount()}}</div></div></div>
+          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Cancelled (total)</div><div class="agri-kpi-value">{{cancelledBookingsCount()}}</div></div></div>
+          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Net spent</div><div class="agri-kpi-value text-success">₹{{totalSpent()}}</div></div></div>
+          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Refundable deposits held</div><div class="agri-kpi-value">₹{{dashboard()?.refundableDepositsHeld ?? 0}}</div></div></div>
+        </div>
+
+        <div class="card p-3 p-md-4 mt-4">
+          <h5 class="mb-3">Recent booking activity</h5>
+          <div class="table-responsive">
+            <table class="table align-middle mb-0">
+              <thead><tr><th>Booking</th><th>Dates</th><th>Status</th><th class="text-end">Total</th></tr></thead>
+              <tbody>
+                @for (b of (dashboard()?.recentBookings ?? []); track b.id) {
+                  <tr>
+                    <td><strong>#{{b.id}} {{b.equipmentName}}</strong></td>
+                    <td>{{b.startDate}} – {{b.endDate}}</td>
+                    <td><span class="badge agri-chip-sage">{{b.status}}</span></td>
+                    <td class="text-end fw-semibold">₹{{b.total}}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="4" class="text-center text-muted py-4">No recent booking activity.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+
+    <div *ngIf="tab==='bookings'">
+      <div *ngIf="loadingBookings()" class="text-center py-4">
+        <div class="spinner-border text-success" role="status"><span class="visually-hidden">Loading bookings...</span></div>
+      </div>
+      <div *ngIf="!loadingBookings()" class="card overflow-hidden">
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead><tr><th>Booking</th><th>Dates</th><th>Status timeline</th><th>Total</th><th>Actions</th></tr></thead>
+            <tbody>
+              @for (b of bookings(); track b.id) {
+                <tr>
+                  <td>
+                    <strong>#{{b.id}} {{b.equipmentName}}</strong>
+                    <div class="small text-muted">Owner: {{b.ownerName || 'Owner'}} · {{b.days}} day(s)</div>
+                  </td>
+                  <td>{{b.startDate}} – {{b.endDate}}</td>
+                  <td style="min-width:270px"><app-booking-timeline [status]="b.status"></app-booking-timeline></td>
+                  <td class="fw-semibold">₹{{b.total}}</td>
+                  <td>
+                    <div class="d-flex flex-wrap gap-1 align-items-center">
+                      <button type="button" class="btn btn-sm btn-outline-success" (click)="viewDetails(b)">
+                        {{selectedBooking()?.id === b.id ? 'Hide' : 'Details'}}
+                      </button>
+                      <ng-container *ngIf="b.status==='Pending'||b.status==='Approved'">
+                        <input class="form-control form-control-sm" style="max-width:160px" [(ngModel)]="cancelReasonById[b.id]" placeholder="Cancel reason (opt.)">
+                        <button type="button" class="btn btn-sm btn-outline-danger" [disabled]="busyBookingId()===b.id" (click)="cancel(b)">Cancel</button>
+                      </ng-container>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="5" class="text-center p-4 text-muted">You have not created any bookings yet.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div *ngIf="selectedBooking() as detail" class="card p-4 mt-3">
+        <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+          <h5 class="mb-0">Booking #{{detail.id}} — {{detail.equipmentName}}</h5>
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="selectedBooking.set(null)">Close</button>
+        </div>
+        <div class="row g-4">
+          <div class="col-md-6">
+            <h6>Price Breakdown</h6>
+            <table class="table table-sm mb-0">
+              <tr><td>Base rent ({{detail.days}} days)</td><td class="text-end">₹{{detail.baseRent}}</td></tr>
+              <tr><td>Operator fee</td><td class="text-end">₹{{detail.operatorFee}}</td></tr>
+              <tr><td>Security deposit</td><td class="text-end">₹{{detail.deposit}}</td></tr>
+              <tr *ngIf="detail.additionalCharges"><td>Late / additional charges</td><td class="text-end">₹{{detail.additionalCharges}}</td></tr>
+              <tr *ngIf="detail.adjustment"><td>Adjustment</td><td class="text-end">₹{{detail.adjustment}}</td></tr>
+              <tr class="fw-bold"><td>Total</td><td class="text-end text-success">₹{{detail.total}}</td></tr>
+            </table>
+            <div *ngIf="detail.rejectionReason" class="alert alert-danger py-2 small mt-2 mb-0">Rejection reason: {{detail.rejectionReason}}</div>
+            <div *ngIf="detail.cancellationReason" class="alert alert-secondary py-2 small mt-2 mb-0">Cancellation reason: {{detail.cancellationReason}}</div>
+            <h6 class="mt-3">Status History</h6>
+            @for (h of detail.history || []; track h.id) {
+              <div class="border-bottom py-1 small">
+                <strong>{{h.fromStatus ? (h.fromStatus + ' → ' + h.toStatus) : h.toStatus}}</strong>
+                <span class="text-muted ms-2">by {{h.changedByName}} ({{h.changedAt | date:'short'}})</span>
+                <div *ngIf="h.notes" class="text-muted">{{h.notes}}</div>
+              </div>
+            }
+          </div>
+          <div class="col-md-6">
+            <h6>Inspection Logs</h6>
+            @for (log of selectedInspections(); track log.id) {
+              <div class="border-bottom py-2 small">
+                <strong>{{log.inspectionType}}</strong> — Meter: {{log.meterReading}}, Condition: {{log.condition}}
+                <div *ngIf="log.notes" class="text-muted">Notes: {{log.notes}}</div>
+                <div *ngIf="log.damageReported" class="text-danger">Damage: {{log.damageDescription}}</div>
+                <div *ngIf="log.lateFee || log.adjustment">Late Fee: ₹{{log.lateFee}}, Adjustment: ₹{{log.adjustment}} ({{log.adjustmentReason || 'N/A'}})</div>
+              </div>
+            } @empty {
+              <div class="text-muted small">No inspection logs recorded yet.</div>
+            }
+            <h6 class="mt-3">Payments &amp; Deposit Settlements</h6>
+            @for (p of selectedBookingPayments(); track p.id) {
+              <div class="border-bottom py-2 small">
+                <strong>{{p.paymentType}}</strong> ({{p.status}}) — ₹{{p.amount}} · Ref: <code>{{p.transactionReference}}</code>
+                <div *ngIf="p.notes" class="text-muted">{{p.notes}}</div>
+              </div>
+            } @empty {
+              <div class="text-muted small">No payment records for this booking yet.</div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="tab==='payments'">
+      <div class="alert alert-light border small mb-3" style="background-color:var(--agri-sage);border-color:var(--agri-border)!important">
+        <strong>Simulated / Mock Payment System:</strong> Used for testing booking payments and deposit settlements only. No real payment gateway or card/banking details are processed.
+      </div>
+      <div *ngIf="paymentsError()" class="alert alert-danger d-flex justify-content-between align-items-center mb-3" role="alert">
+        <span>{{paymentsError()}}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadPayments()">Retry</button>
+      </div>
+      <div *ngIf="loadingPayments()" class="text-center py-4">
+        <div class="spinner-border text-success" role="status"><span class="visually-hidden">Loading payments...</span></div>
+      </div>
+      <div *ngIf="!loadingPayments()" class="card overflow-hidden">
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead><tr><th>Booking</th><th>Ref</th><th>Type</th><th>Method</th><th>Date</th><th>Amount</th><th>Deposit Portion</th><th>Status</th></tr></thead>
+            <tbody>
+              @for (p of payments(); track p.id) {
+                <tr>
+                  <td>#{{p.bookingId}} {{p.equipmentName}}</td>
+                  <td><code>{{p.transactionReference}}</code> <span *ngIf="p.isMockPayment" class="badge agri-chip-sage">Mock</span></td>
+                  <td>{{p.paymentType}}</td>
+                  <td>{{p.method}}</td>
+                  <td>{{p.paidAt | date:'short'}}</td>
+                  <td class="fw-semibold">₹{{p.amount}}</td>
+                  <td>₹{{p.depositPortion}}</td>
+                  <td><span class="badge bg-secondary-subtle text-dark">{{p.status}}</span></td>
+                </tr>
+              } @empty {
+                <tr><td colspan="8" class="text-center p-4 text-muted">No payment records found.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card p-4 mt-3">
+        <h5 class="mb-3">Initiate Mock Booking Payment</h5>
+        <div class="row g-3 align-items-end">
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold mb-1" for="paymentBookingSelect">Booking</label>
+            <select id="paymentBookingSelect" class="form-select" [(ngModel)]="selectedPaymentBooking">
+              <option [ngValue]="0">Select booking</option>
+              <option *ngFor="let b of bookings()" [ngValue]="b.id" [disabled]="b.status==='Rejected'||b.status==='Cancelled'">#{{b.id}} {{b.equipmentName}} (₹{{b.total}} · {{b.status}})</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="paymentMethodSelect">Mock method</label>
+            <select id="paymentMethodSelect" class="form-select" [(ngModel)]="paymentMethod">
+              <option value="UPI">UPI (Simulated)</option>
+              <option value="MockBankTransfer">Bank Transfer (Simulated)</option>
+              <option value="CashAtHandover">Cash at Handover</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="paymentNotesInput">Notes (optional)</label>
+            <input id="paymentNotesInput" class="form-control" [(ngModel)]="paymentNotes" placeholder="Payment note">
+          </div>
+          <div class="col-md-2">
+            <button type="button" class="btn btn-success w-100" [disabled]="paying()" (click)="paySelected()">
+              <span *ngIf="paying()" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+              Pay (Mock)
+            </button>
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="simFail" [(ngModel)]="simulateFailure">
+              <label class="form-check-label small text-muted" for="simFail">Simulate payment failure (tests failed payment status and retry handling)</label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="tab==='reviews'">
+      <div class="row g-4">
+        <div class="col-md-6">
+          <div class="card p-4 h-100">
+            <h5 class="mb-3">Leave a review</h5>
+            <label class="form-label small fw-semibold">Completed booking</label>
+            <select class="form-select mb-3" [(ngModel)]="selectedReviewBooking">
+              <option [ngValue]="0">Select completed booking</option>
+              <option *ngFor="let b of bookings()" [ngValue]="b.id" [disabled]="b.status !== 'Completed' || reviewedBookingIds().has(b.id)">#{{b.id}} {{b.equipmentName}}{{reviewedBookingIds().has(b.id) ? ' (Reviewed)' : ''}}</option>
+            </select>
+            <label class="form-label small fw-semibold">Rating</label>
+            <select class="form-select mb-3" [(ngModel)]="rating">
+              <option [ngValue]="5">5 stars</option>
+              <option [ngValue]="4">4 stars</option>
+              <option [ngValue]="3">3 stars</option>
+              <option [ngValue]="2">2 stars</option>
+              <option [ngValue]="1">1 star</option>
+            </select>
+            <label class="form-label small fw-semibold">Comment</label>
+            <textarea class="form-control mb-3" rows="3" [(ngModel)]="comment" placeholder="Your review (at least 3 characters)"></textarea>
+            <button type="button" class="btn btn-success" [disabled]="submittingReview()" (click)="reviewSelected()">
+              {{submittingReview() ? 'Submitting...' : 'Submit review'}}
+            </button>
+          </div>
+        </div>
+
+        <div class="col-md-6">
+          <div class="card p-4 h-100">
+            <h5 class="mb-3">Raise a dispute</h5>
+            <label class="form-label small fw-semibold">Booking</label>
+            <select class="form-select mb-3" [(ngModel)]="disputeBooking">
+              <option [ngValue]="0">Select booking</option>
+              <option *ngFor="let b of bookings()" [ngValue]="b.id">#{{b.id}} {{b.equipmentName}} ({{b.status}})</option>
+            </select>
+            <label class="form-label small fw-semibold">Reason</label>
+            <textarea class="form-control mb-3" rows="2" [(ngModel)]="disputeReason" placeholder="Describe the issue (at least 5 characters)"></textarea>
+            <label class="form-label small fw-semibold">Evidence URLs (optional, comma or newline separated)</label>
+            <textarea class="form-control mb-3" rows="2" [(ngModel)]="disputeEvidenceInput" placeholder="https://example.com/photo.png"></textarea>
+            <button type="button" class="btn btn-outline-danger" [disabled]="submittingDispute()" (click)="dispute()">
+              {{submittingDispute() ? 'Submitting...' : 'Submit dispute'}}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-4 mt-1">
+        <div class="col-md-6">
+          <div class="card p-4 h-100">
+            <h5 class="mb-3">My submitted reviews ({{reviews().length}})</h5>
+            @for (r of reviews(); track r.id) {
+              <div class="border-bottom py-2 small">
+                <div class="d-flex justify-content-between">
+                  <strong>{{r.equipmentName}} (Booking #{{r.bookingId}})</strong>
+                  <span class="badge text-bg-warning"><i class="bi bi-star-fill"></i> {{r.rating}}/5</span>
+                </div>
+                <div class="text-muted">{{r.createdAt | date:'mediumDate'}}</div>
+                <div>{{r.comment}}</div>
+              </div>
+            } @empty {
+              <div class="text-muted small py-2">You have not submitted any reviews yet.</div>
+            }
+          </div>
+        </div>
+
+        <div class="col-md-6">
+          <div class="card p-4 h-100">
+            <h5 class="mb-3">My disputes ({{disputes().length}})</h5>
+            @for (d of disputes(); track d.id) {
+              <div class="border-bottom py-2 small">
+                <div class="d-flex justify-content-between align-items-center">
+                  <strong>#{{d.id}} {{d.equipmentName}} (Booking #{{d.bookingId}})</strong>
+                  <span class="badge agri-chip-sage">{{d.status}}</span>
+                </div>
+                <div class="mt-1">{{d.reason}}</div>
+                <div *ngIf="d.resolutionNotes" class="text-success mt-1">Admin resolution: {{d.resolutionNotes}}</div>
+                <button type="button" class="btn btn-link btn-sm p-0 mt-1" (click)="viewDispute(d)">
+                  {{selectedDispute()?.id === d.id ? 'Hide details' : 'View details'}}
+                </button>
+              </div>
+            } @empty {
+              <div class="text-muted small py-2">You have not raised any disputes.</div>
+            }
+
+            <div *ngIf="selectedDispute() as disp" class="alert alert-light border mt-3 mb-0 small">
+              <div><strong>Dispute #{{disp.id}} — {{disp.status}}</strong></div>
+              <div class="text-muted">Submitted: {{disp.createdAt | date:'medium'}}</div>
+              <div *ngIf="disp.evidenceUrls.length > 0" class="mt-1">
+                <strong>Evidence:</strong>
+                @for (url of disp.evidenceUrls; track url) {
+                  <div><a [href]="url" target="_blank" rel="noopener noreferrer">{{url}}</a></div>
+                }
+              </div>
+              <div *ngIf="disp.resolutionNotes" class="mt-1"><strong>Resolution:</strong> {{disp.resolutionNotes}} ({{disp.resolvedByName || 'Admin'}})</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>

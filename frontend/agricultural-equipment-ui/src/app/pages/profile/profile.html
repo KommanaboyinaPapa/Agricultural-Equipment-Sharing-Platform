@@ -1,0 +1,137 @@
+<section class="agri-page-header py-4">
+  <div class="container">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <span class="agri-eyebrow mb-2"><i class="bi bi-person-badge"></i> Account</span>
+        <h2 class="mb-1">My Profile</h2>
+        <p class="text-muted mb-0">Manage your Andhra Pradesh district preference, account details, and password.</p>
+      </div>
+      <a [routerLink]="dashboardRoute" class="btn btn-outline-success">
+        <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+      </a>
+    </div>
+  </div>
+</section>
+
+<div class="container py-4">
+  <div *ngIf="loading()" class="card p-4 text-center">
+    <div class="spinner-border text-success mx-auto mb-2" role="status">
+      <span class="visually-hidden">Loading profile...</span>
+    </div>
+    <div class="text-muted">Loading profile details...</div>
+  </div>
+
+  <div *ngIf="!loading() && loadError()" class="alert alert-danger d-flex justify-content-between align-items-center" role="alert">
+    <span>{{ loadError() }}</span>
+    <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadProfile()">Retry</button>
+  </div>
+
+  <div *ngIf="!loading() && profile() as user" class="row g-4">
+    <div class="col-lg-6">
+      <div class="card p-4 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+          <h4 class="mb-0">Account Details</h4>
+          <span class="badge agri-chip-sage">{{ user.role }}</span>
+        </div>
+
+        <div class="mb-3 p-3 rounded border small" style="background-color:var(--agri-ivory)">
+          <div><strong>Email:</strong> {{ user.email }}</div>
+          <div><strong>Status:</strong> {{ user.isActive === false ? 'Inactive' : 'Active' }}</div>
+          <div *ngIf="user.createdAt"><strong>Member since:</strong> {{ user.createdAt | date: 'mediumDate' }}</div>
+        </div>
+
+        <form [formGroup]="profileForm" (ngSubmit)="saveProfile()">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="profileFullName">Full name</label>
+            <input id="profileFullName" class="form-control" formControlName="fullName" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="profilePhone">Phone number</label>
+            <input id="profilePhone" class="form-control" formControlName="phoneNumber" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="profileDistrict">District</label>
+            <select id="profileDistrict" class="form-select" formControlName="district" aria-label="Profile district">
+              <option value="">Select district (optional)</option>
+              @if (profileForm.controls.district.value && !isApDistrict(profileForm.controls.district.value)) {
+                <option [value]="profileForm.controls.district.value" disabled>{{ profileForm.controls.district.value }} (Legacy)</option>
+              }
+              @for (d of districts; track d) {
+                <option [value]="d">{{ d }}</option>
+              }
+            </select>
+          </div>
+
+          <button type="submit" class="btn btn-success w-100 py-2" [disabled]="savingProfile()">
+            <span *ngIf="savingProfile()" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            {{ savingProfile() ? 'Saving changes...' : 'Save profile' }}
+          </button>
+        </form>
+
+        <div *ngIf="profileSuccess()" class="alert alert-success mt-3 mb-0" role="status">
+          {{ profileSuccess() }}
+        </div>
+        <div *ngIf="profileError()" class="alert alert-danger mt-3 mb-0" role="alert">
+          {{ profileError() }}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card p-4 h-100">
+        <div class="mb-3 pb-2 border-bottom">
+          <h4 class="mb-1">Change Password</h4>
+          <p class="text-muted small mb-0">
+            Updating your password invalidates existing sessions and requires signing in again.
+          </p>
+        </div>
+
+        <form [formGroup]="passwordForm" (ngSubmit)="changePassword()">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="currentPassword">Current password</label>
+            <input
+              id="currentPassword"
+              type="password"
+              class="form-control"
+              formControlName="currentPassword"
+              autocomplete="current-password" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="newPassword">New password</label>
+            <input
+              id="newPassword"
+              type="password"
+              class="form-control"
+              formControlName="newPassword"
+              autocomplete="new-password" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="confirmPassword">Confirm new password</label>
+            <input
+              id="confirmPassword"
+              type="password"
+              class="form-control"
+              formControlName="confirmPassword"
+              autocomplete="new-password" />
+          </div>
+
+          <button type="submit" class="btn btn-outline-success w-100 py-2" [disabled]="changingPassword()">
+            <span *ngIf="changingPassword()" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            {{ changingPassword() ? 'Updating password...' : 'Change password' }}
+          </button>
+        </form>
+
+        <div *ngIf="passwordSuccess()" class="alert alert-success mt-3 mb-0" role="status">
+          {{ passwordSuccess() }}
+        </div>
+        <div *ngIf="passwordError()" class="alert alert-danger mt-3 mb-0" role="alert">
+          {{ passwordError() }}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
