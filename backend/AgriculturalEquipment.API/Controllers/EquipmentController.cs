@@ -41,9 +41,9 @@ public class EquipmentController : ControllerBase
     [HttpGet]
     [AllowAnonymous]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<EquipmentDto>>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<PagedResult<EquipmentDto>>>> Search([FromQuery] EquipmentSearchQueryDto query, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<PagedResult<EquipmentDto>>>> Search([FromQuery(Name = "")] EquipmentSearchQueryDto request, CancellationToken cancellationToken)
     {
-        var result = await _equipmentService.SearchPublicAsync(query, cancellationToken);
+        var result = await _equipmentService.SearchPublicAsync(request, cancellationToken);
         return Ok(new ApiResponse<PagedResult<EquipmentDto>>(true, "Equipment listings retrieved.", result));
     }
 
@@ -74,6 +74,19 @@ public class EquipmentController : ControllerBase
         return Ok(new ApiResponse<IReadOnlyList<EquipmentDto>>(true, "Equipment listings retrieved for admin.", items));
     }
 
+    [HttpGet("admin/paged")]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<EquipmentDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<PagedResult<EquipmentDto>>>> GetPagedForAdmin(
+        [FromQuery] EquipmentVerificationStatus? status = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _equipmentService.GetPagedForAdminAsync(status, page, pageSize, cancellationToken);
+        return Ok(new ApiResponse<PagedResult<EquipmentDto>>(true, "Paged equipment listings retrieved for admin.", result));
+    }
+
     [HttpPost]
     [Authorize(Roles = "Owner,Admin")]
     [ProducesResponseType(typeof(ApiResponse<EquipmentDto>), StatusCodes.Status201Created)]
@@ -88,6 +101,90 @@ public class EquipmentController : ControllerBase
     [RequestSizeLimit(MaxImageBytes + 65536)]
     [ProducesResponseType(typeof(ApiResponse<EquipmentImageUploadDto>), StatusCodes.Status201Created)]
     public async Task<ActionResult<ApiResponse<EquipmentImageUploadDto>>> UploadImage(IFormFile? file, CancellationToken cancellationToken)
+    {
+        var dto = await SaveValidatedImageFileAsync(file, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, new ApiResponse<EquipmentImageUploadDto>(true, "Equipment image uploaded.", dto));
+    }
+
+    [HttpPost("{id:int}/images/upload")]
+    [Authorize(Roles = "Owner,Admin")]
+    [RequestSizeLimit(MaxImageBytes + 65536)]
+    [ProducesResponseType(typeof(ApiResponse<EquipmentDto>), StatusCodes.Status201Created)]
+    public async Task<ActionResult<ApiResponse<EquipmentDto>>> UploadGalleryImage(
+        int id,
+        IFormFile? file,
+        [FromForm] bool isPrimary = false,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = User.GetUserId();
+        var userRole = User.GetUserRole();
+        await _equipmentService.EnsureCanManageImagesAsync(id, userId, userRole, cancellationToken);
+
+        var uploaded = await SaveValidatedImageFileAsync(file, cancellationToken);
+        try
+        {
+            var updated = await _equipmentService.AddImageAsync(
+                id,
+                userId,
+                userRole,
+                new AddEquipmentImageRequestDto { ImageUrl = uploaded.ImageUrl, IsPrimary = isPrimary },
+                cancellationToken);
+            return StatusCode(StatusCodes.Status201Created, new ApiResponse<EquipmentDto>(true, "Gallery image uploaded.", updated));
+        }
+        catch
+        {
+            TryDeleteUploadedFile(uploaded.ImageUrl);
+            throw;
+        }
+    }
+
+    [HttpPost("{id:int}/images")]
+    [Authorize(Roles = "Owner,Admin")]
+    [ProducesResponseType(typeof(ApiResponse<EquipmentDto>), StatusCodes.Status201Created)]
+    public async Task<ActionResult<ApiResponse<EquipmentDto>>> AddImage(
+        int id,
+        [FromBody] AddEquipmentImageRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        var updated = await _equipmentService.AddImageAsync(id, User.GetUserId(), User.GetUserRole(), request, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, new ApiResponse<EquipmentDto>(true, "Equipment image added.", updated));
+    }
+
+    [HttpPatch("{id:int}/images/{imageId:int}/primary")]
+    [Authorize(Roles = "Owner,Admin")]
+    [ProducesResponseType(typeof(ApiResponse<EquipmentDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<EquipmentDto>>> SetPrimaryImage(int id, int imageId, CancellationToken cancellationToken)
+    {
+        var updated = await _equipmentService.SetPrimaryImageAsync(id, imageId, User.GetUserId(), User.GetUserRole(), cancellationToken);
+        return Ok(new ApiResponse<EquipmentDto>(true, "Primary image updated.", updated));
+    }
+
+    [HttpPatch("{id:int}/images/reorder")]
+    [Authorize(Roles = "Owner,Admin")]
+    [ProducesResponseType(typeof(ApiResponse<EquipmentDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<EquipmentDto>>> ReorderImages(
+        int id,
+        [FromBody] ReorderEquipmentImagesRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        var updated = await _equipmentService.ReorderImagesAsync(id, User.GetUserId(), User.GetUserRole(), request, cancellationToken);
+        return Ok(new ApiResponse<EquipmentDto>(true, "Gallery order updated.", updated));
+    }
+
+    [HttpDelete("{id:int}/images/{imageId:int}")]
+    [Authorize(Roles = "Owner,Admin")]
+    [ProducesResponseType(typeof(ApiResponse<EquipmentDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<EquipmentDto>>> DeleteImage(int id, int imageId, CancellationToken cancellationToken)
+    {
+        var (updated, orphanRelativePath) = await _equipmentService.DeleteImageAsync(id, imageId, User.GetUserId(), User.GetUserRole(), cancellationToken);
+        if (!string.IsNullOrWhiteSpace(orphanRelativePath))
+        {
+            TryDeleteUploadedFile(orphanRelativePath);
+        }
+        return Ok(new ApiResponse<EquipmentDto>(true, "Equipment image removed.", updated));
+    }
+
+    private async Task<EquipmentImageUploadDto> SaveValidatedImageFileAsync(IFormFile? file, CancellationToken cancellationToken)
     {
         if (file is null || file.Length <= 0)
         {
@@ -115,10 +212,7 @@ public class EquipmentController : ControllerBase
             }
         }
 
-        var webRoot = string.IsNullOrWhiteSpace(_environment.WebRootPath)
-            ? Path.Combine(_environment.ContentRootPath, "wwwroot")
-            : _environment.WebRootPath;
-        var uploadDir = Path.Combine(webRoot, "uploads", "equipment");
+        var uploadDir = GetEquipmentUploadDirectory();
         Directory.CreateDirectory(uploadDir);
 
         var safeFileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
@@ -128,8 +222,38 @@ public class EquipmentController : ControllerBase
             await file.CopyToAsync(output, cancellationToken);
         }
 
-        var dto = new EquipmentImageUploadDto($"/uploads/equipment/{safeFileName}", safeFileName, file.Length, canonicalMime);
-        return StatusCode(StatusCodes.Status201Created, new ApiResponse<EquipmentImageUploadDto>(true, "Equipment image uploaded.", dto));
+        return new EquipmentImageUploadDto($"/uploads/equipment/{safeFileName}", safeFileName, file.Length, canonicalMime);
+    }
+
+    private string GetEquipmentUploadDirectory()
+    {
+        var webRoot = string.IsNullOrWhiteSpace(_environment.WebRootPath)
+            ? Path.Combine(_environment.ContentRootPath, "wwwroot")
+            : _environment.WebRootPath;
+        return Path.Combine(webRoot, "uploads", "equipment");
+    }
+
+    private void TryDeleteUploadedFile(string relativeUrl)
+    {
+        const string prefix = "/uploads/equipment/";
+        if (!relativeUrl.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var fileName = relativeUrl[prefix.Length..].TrimStart('/');
+        if (string.IsNullOrWhiteSpace(fileName) || fileName.Contains('/') || fileName.Contains('\\'))
+        {
+            return;
+        }
+
+        var uploadDir = Path.GetFullPath(GetEquipmentUploadDirectory());
+        var fullPath = Path.GetFullPath(Path.Combine(uploadDir, fileName));
+        if (fullPath.StartsWith(uploadDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+            System.IO.File.Exists(fullPath))
+        {
+            System.IO.File.Delete(fullPath);
+        }
     }
 
     private static bool IsSupportedImageSignature(string extension, byte[] header, int bytesRead)
@@ -204,9 +328,15 @@ public class EquipmentController : ControllerBase
     [HttpGet("{id:int}/availability/check")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(ApiResponse<AvailabilityCheckResultDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<AvailabilityCheckResultDto>>> CheckAvailability(int id, [FromQuery] DateOnly startDate, [FromQuery] DateOnly endDate, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<AvailabilityCheckResultDto>>> CheckAvailability(
+        int id,
+        [FromQuery] DateOnly? startDate = null,
+        [FromQuery] DateOnly? endDate = null,
+        [FromQuery] DateTime? startDateTime = null,
+        [FromQuery] DateTime? endDateTime = null,
+        CancellationToken cancellationToken = default)
     {
-        var check = await _availabilityService.CheckAvailabilityAsync(id, startDate, endDate, cancellationToken);
+        var check = await _availabilityService.CheckAvailabilityAsync(id, startDate, endDate, startDateTime, endDateTime, cancellationToken);
         return Ok(new ApiResponse<AvailabilityCheckResultDto>(true, check.IsAvailable ? "Equipment is available." : (check.Reason ?? "Unavailable."), check));
     }
 }

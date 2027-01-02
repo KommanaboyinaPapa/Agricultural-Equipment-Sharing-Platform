@@ -7,10 +7,12 @@ import {
   Booking,
   BookingDecisionRequestDto,
   BookingPriceBreakdownDto,
+  BookingStatus,
   CreateBookingRequestDto,
   CreateHandoverRequestDto,
   CreateReturnInspectionRequestDto,
   HandoverLogDto,
+  PagedResult,
   PaymentRecordDto
 } from '../models/platform.models';
 import { unwrapApiResponse } from './api-utils';
@@ -22,15 +24,21 @@ export class BookingService {
 
   getPriceBreakdown(
     equipmentId: number,
-    startDate: string,
-    endDate: string,
-    includeOperator = false
+    startDate?: string,
+    endDate?: string,
+    includeOperator = false,
+    startDateTime?: string,
+    endDateTime?: string
   ): Observable<BookingPriceBreakdownDto> {
-    const params = new HttpParams()
+    let params = new HttpParams()
       .set('equipmentId', String(equipmentId))
-      .set('startDate', startDate)
-      .set('endDate', endDate)
       .set('includeOperator', String(includeOperator));
+
+    if (startDateTime && endDateTime) {
+      params = params.set('startDateTime', startDateTime).set('endDateTime', endDateTime);
+    } else if (startDate && endDate) {
+      params = params.set('startDate', startDate).set('endDate', endDate);
+    }
 
     return this.http.get<ApiResponse<BookingPriceBreakdownDto>>(`${this.baseUrl}/price-breakdown`, { params }).pipe(
       map(res => unwrapApiResponse(res, 'Unable to calculate price breakdown.'))
@@ -40,10 +48,12 @@ export class BookingService {
   createBooking(payload: CreateBookingRequestDto): Observable<Booking> {
     const body: CreateBookingRequestDto = {
       equipmentId: Number(payload.equipmentId),
-      startDate: payload.startDate,
-      endDate: payload.endDate,
       operator: Boolean(payload.operator)
     };
+    if (payload.startDate) body.startDate = payload.startDate;
+    if (payload.endDate) body.endDate = payload.endDate;
+    if (payload.startDateTime) body.startDateTime = payload.startDateTime;
+    if (payload.endDateTime) body.endDateTime = payload.endDateTime;
 
     return this.http.post<ApiResponse<Booking>>(this.baseUrl, body).pipe(
       map(res => unwrapApiResponse(res, 'Unable to submit booking request.'))
@@ -71,6 +81,23 @@ export class BookingService {
   getAllForAdmin(): Observable<Booking[]> {
     return this.http.get<ApiResponse<Booking[]>>(`${this.baseUrl}/admin`).pipe(
       map(res => unwrapApiResponse(res, 'Unable to load all bookings.'))
+    );
+  }
+
+  getPagedForAdmin(
+    status?: BookingStatus | '',
+    page = 1,
+    pageSize = 20
+  ): Observable<PagedResult<Booking>> {
+    let params = new HttpParams()
+      .set('page', String(page))
+      .set('pageSize', String(pageSize));
+    if (status) {
+      params = params.set('status', status);
+    }
+
+    return this.http.get<ApiResponse<PagedResult<Booking>>>(`${this.baseUrl}/admin/paged`, { params }).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to load paged bookings.'))
     );
   }
 

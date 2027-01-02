@@ -8,6 +8,7 @@ import { authGuard } from '../guards/auth.guard';
 import { roleGuard } from '../guards/role.guard';
 import { jwtInterceptor } from '../interceptors/jwt.interceptor';
 import { Role } from '../models/platform.models';
+import { PASSWORD_POLICY_PATTERN, PHONE_PATTERN } from '../constants/validation';
 import { AuthService } from './auth.service';
 
 function createJwtWithExp(expOffsetSeconds: number): string {
@@ -54,7 +55,8 @@ describe('AuthService, jwtInterceptor, and guards', () => {
         email: 'asha@example.com',
         password: 'Password123',
         role: 'Farmer',
-        district: 'Guntur'
+        district: 'Guntur',
+        village: 'Pedakakani'
       })
     );
 
@@ -67,7 +69,8 @@ describe('AuthService, jwtInterceptor, and guards', () => {
       password: 'Password123',
       role: 'Farmer',
       phoneNumber: null,
-      district: 'Guntur'
+      district: 'Guntur',
+      village: 'Pedakakani'
     });
 
     req.flush({
@@ -83,6 +86,7 @@ describe('AuthService, jwtInterceptor, and guards', () => {
           role: 'Farmer',
           phoneNumber: null,
           district: 'Guntur',
+          village: 'Pedakakani',
           isActive: true,
           createdAt: '2026-12-27T10:00:00Z'
         }
@@ -93,6 +97,7 @@ describe('AuthService, jwtInterceptor, and guards', () => {
     expect(user.id).toBe(10);
     expect(user.name).toBe('Asha Deshmukh');
     expect(user.fullName).toBe('Asha Deshmukh');
+    expect(user.village).toBe('Pedakakani');
     expect(localStorage.getItem('aes_token')).toBe(token);
     expect(service.isLoggedIn()).toBe(true);
     expect(service.hasRole('Farmer')).toBe(true);
@@ -175,12 +180,19 @@ describe('AuthService, jwtInterceptor, and guards', () => {
       service.updateProfile({
         fullName: 'Vikram S. Shinde',
         phoneNumber: '+91 9876511111',
-        district: 'East Godavari'
+        district: 'East Godavari',
+        village: 'Rajanagaram'
       })
     );
     const profileReq = httpMock.expectOne(`${baseUrl}/profile`);
     expect(profileReq.request.method).toBe('PUT');
     expect(profileReq.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(profileReq.request.body).toEqual({
+      fullName: 'Vikram S. Shinde',
+      phoneNumber: '+91 9876511111',
+      district: 'East Godavari',
+      village: 'Rajanagaram'
+    });
     profileReq.flush({
       success: true,
       message: 'Profile updated successfully.',
@@ -191,6 +203,7 @@ describe('AuthService, jwtInterceptor, and guards', () => {
         role: 'Owner',
         phoneNumber: '+91 9876511111',
         district: 'East Godavari',
+        village: 'Rajanagaram',
         isActive: true,
         createdAt: '2026-12-27T10:00:00Z'
       }
@@ -198,6 +211,7 @@ describe('AuthService, jwtInterceptor, and guards', () => {
     const updated = await profilePromise;
     expect(updated.fullName).toBe('Vikram S. Shinde');
     expect(service.currentUser()?.district).toBe('East Godavari');
+    expect(service.currentUser()?.village).toBe('Rajanagaram');
 
     // POST /api/auth/logout sends Bearer token and clears local storage
     const logoutPromise = firstValueFrom(service.logout());
@@ -325,5 +339,39 @@ describe('AuthService, jwtInterceptor, and guards', () => {
     const adminDenied = runRoleGuard('Admin');
     expect(adminDenied instanceof UrlTree).toBe(true);
     expect(router.serializeUrl(adminDenied as UrlTree)).toBe('/');
+  });
+
+  it('initializeSession times out gracefully without hanging or clearing stored token', async () => {
+    const token = createJwtWithExp(3600);
+    localStorage.setItem('aes_token', token);
+    localStorage.setItem('aes_token_expires', new Date(Date.now() + 3600_000).toISOString());
+    localStorage.setItem(
+      'aes_user',
+      JSON.stringify({ id: 5, name: 'Ravi', fullName: 'Ravi', email: 'ravi@example.com', role: 'Farmer' })
+    );
+
+    const initPromise = firstValueFrom(service.initializeSession(25));
+    const meReq = httpMock.expectOne(`${baseUrl}/me`);
+    const result = await initPromise;
+
+    expect(result).toBeNull();
+    expect(meReq.cancelled).toBe(true);
+    expect(localStorage.getItem('aes_token')).toBe(token);
+  });
+
+  it('shared validation patterns reject punctuation-only phones and weak passwords', () => {
+    expect(PHONE_PATTERN.test('+91 98480-11223')).toBe(true);
+    expect(PHONE_PATTERN.test('(040) 2345678')).toBe(true);
+    expect(PHONE_PATTERN.test('-------')).toBe(false);
+    expect(PHONE_PATTERN.test('(((())))')).toBe(false);
+    expect(PHONE_PATTERN.test('12345678901234567')).toBe(false);
+    expect(PHONE_PATTERN.test('abc123')).toBe(false);
+
+    expect(PASSWORD_POLICY_PATTERN.test('StrongPass1')).toBe(true);
+    expect(PASSWORD_POLICY_PATTERN.test('Pass@123')).toBe(true);
+    expect(PASSWORD_POLICY_PATTERN.test('short1A')).toBe(false);
+    expect(PASSWORD_POLICY_PATTERN.test('alllowercase1')).toBe(false);
+    expect(PASSWORD_POLICY_PATTERN.test('ALLUPPERCASE1')).toBe(false);
+    expect(PASSWORD_POLICY_PATTERN.test('NoDigitsHere')).toBe(false);
   });
 });

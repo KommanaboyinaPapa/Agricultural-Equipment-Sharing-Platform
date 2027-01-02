@@ -49,7 +49,9 @@ public record DateRangeDto(
     DateOnly StartDate,
     DateOnly EndDate,
     string Source,
-    string? Reason);
+    string? Reason,
+    DateTime? StartDateTime = null,
+    DateTime? EndDateTime = null);
 
 public record AvailabilityCheckResultDto(
     bool IsAvailable,

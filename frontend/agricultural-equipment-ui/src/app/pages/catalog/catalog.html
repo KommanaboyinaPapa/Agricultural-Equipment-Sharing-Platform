@@ -4,11 +4,13 @@
       <div>
         <span class="agri-eyebrow mb-2"><i class="bi bi-tractor"></i> Andhra Pradesh Marketplace</span>
         <h1 class="fw-bold mb-1">Equipment catalog</h1>
-        <p class="text-muted mb-0">{{ totalCount() }} listings found</p>
+        <p class="text-muted mb-0">{{ totalCount() }} verified listings available across AP districts</p>
       </div>
-      <button type="button" class="btn btn-outline-success btn-sm" (click)="clearFilters()">
-        <i class="bi bi-arrow-counterclockwise me-1"></i>Reset filters
-      </button>
+      <div class="d-flex align-items-center gap-2">
+        <button type="button" class="btn btn-outline-success btn-sm" (click)="clearFilters()">
+          <i class="bi bi-arrow-counterclockwise me-1"></i>Reset filters
+        </button>
+      </div>
     </div>
   </div>
 </section>
@@ -16,39 +18,27 @@
 <div class="container py-4">
   <div class="row g-4">
     <aside class="col-lg-3">
-      <div class="card p-3 p-lg-4">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <h5 class="mb-0">Filters</h5>
-          <span class="badge agri-chip-sage">AP 28</span>
+      <div class="card p-3 p-lg-4 catalog-filter-card">
+        <div class="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
+          <h5 class="mb-0"><i class="bi bi-sliders me-2 text-success"></i>Filters</h5>
+          <span class="badge agri-chip-sage">28 Districts</span>
         </div>
 
-        <label class="form-label small fw-semibold mt-2" for="catalogSearch">Search</label>
-        <input id="catalogSearch" class="form-control" [(ngModel)]="query" (ngModelChange)="onFilterChange()" placeholder="Equipment name" />
+        <label class="form-label small fw-semibold" for="catalogSearch">Search</label>
+        <input id="catalogSearch" class="form-control form-control-sm" [(ngModel)]="query" (ngModelChange)="onFilterChange()" placeholder="Equipment name" />
 
         <label class="form-label small fw-semibold mt-3" for="catalogCategory">Category</label>
-        <select id="catalogCategory" class="form-select" [(ngModel)]="category" (ngModelChange)="onFilterChange()">
+        <select id="catalogCategory" class="form-select form-select-sm" [(ngModel)]="category" (ngModelChange)="onFilterChange()">
           <option value="">All categories</option>
           @for (c of categories(); track c.id) {
             <option [value]="c.name">{{ c.name }}</option>
           }
         </select>
 
-        <label class="form-label small fw-semibold mt-3" for="catalogOperator">Operator option</label>
-        <select
-          id="catalogOperator"
-          class="form-select"
-          [(ngModel)]="operatorFilter"
-          (ngModelChange)="onFilterChange()"
-          aria-label="Filter by operator option">
-          <option value="">Any operator setup</option>
-          <option value="true">With operator available</option>
-          <option value="false">Self-drive (no operator fee)</option>
-        </select>
-
         <label class="form-label small fw-semibold mt-3" for="catalogDistrict">District</label>
         <select
           id="catalogDistrict"
-          class="form-select"
+          class="form-select form-select-sm"
           [(ngModel)]="district"
           (ngModelChange)="onFilterChange()"
           aria-label="Filter by district">
@@ -58,28 +48,52 @@
           }
         </select>
 
-        <label class="form-label small fw-semibold mt-3" for="catalogMinPrice">Daily rate range (₹)</label>
+        <label class="form-label small fw-semibold mt-3" for="catalogRentalUnit">Rental unit</label>
+        <select
+          id="catalogRentalUnit"
+          class="form-select form-select-sm"
+          [(ngModel)]="rentalUnit"
+          (ngModelChange)="onFilterChange()"
+          aria-label="Filter by rental unit">
+          <option value="">All billing units</option>
+          <option value="Daily">Daily rate</option>
+          <option value="Hourly">Hourly rate</option>
+        </select>
+
+        <label class="form-label small fw-semibold mt-3" for="catalogOperator">Operator option</label>
+        <select
+          id="catalogOperator"
+          class="form-select form-select-sm"
+          [(ngModel)]="operatorFilter"
+          (ngModelChange)="onFilterChange()"
+          aria-label="Filter by operator option">
+          <option value="">Any operator setup</option>
+          <option value="true">With operator available</option>
+          <option value="false">Self-drive (no operator fee)</option>
+        </select>
+
+        <label class="form-label small fw-semibold mt-3" for="catalogMinPrice">Rate range (₹)</label>
         <div class="row g-2">
           <div class="col-6">
-            <input id="catalogMinPrice" type="number" min="0" class="form-control" [(ngModel)]="minPrice" (ngModelChange)="onFilterChange()" placeholder="Min" />
+            <input id="catalogMinPrice" type="number" min="0" class="form-control form-control-sm" [(ngModel)]="minPrice" (ngModelChange)="onFilterChange()" placeholder="Min" />
           </div>
           <div class="col-6">
-            <input id="catalogMaxPrice" type="number" min="0" class="form-control" [(ngModel)]="maxPrice" (ngModelChange)="onFilterChange()" placeholder="Max" />
+            <input id="catalogMaxPrice" type="number" min="0" class="form-control form-control-sm" [(ngModel)]="maxPrice" (ngModelChange)="onFilterChange()" placeholder="Max" />
           </div>
         </div>
 
         <label class="form-label small fw-semibold mt-3" for="catalogStartDate">Availability dates</label>
         <div class="row g-2">
           <div class="col-12">
-            <input id="catalogStartDate" type="date" class="form-control" [(ngModel)]="startDate" (ngModelChange)="onFilterChange()" aria-label="Filter start date" />
+            <input id="catalogStartDate" type="date" class="form-control form-control-sm" [(ngModel)]="startDate" (ngModelChange)="onFilterChange()" aria-label="Filter start date" />
           </div>
           <div class="col-12">
-            <input id="catalogEndDate" type="date" class="form-control" [(ngModel)]="endDate" (ngModelChange)="onFilterChange()" aria-label="Filter end date" />
+            <input id="catalogEndDate" type="date" class="form-control form-control-sm" [(ngModel)]="endDate" (ngModelChange)="onFilterChange()" aria-label="Filter end date" />
           </div>
         </div>
 
         <label class="form-label small fw-semibold mt-3" for="catalogAvailability">Availability</label>
-        <select id="catalogAvailability" class="form-select" [(ngModel)]="availability" (ngModelChange)="onFilterChange()">
+        <select id="catalogAvailability" class="form-select form-select-sm" [(ngModel)]="availability" (ngModelChange)="onFilterChange()">
           <option value="">Any</option>
           <option value="Available">Available</option>
           <option value="Unavailable">Unavailable</option>
@@ -93,14 +107,22 @@
 
     <main class="col-lg-9">
       <div class="card p-3 mb-3 d-flex flex-row justify-content-between align-items-center flex-wrap gap-2">
-        <span class="text-muted small fw-semibold">Showing {{ items().length }} of {{ totalCount() }}</span>
-        <select class="form-select w-auto" [(ngModel)]="sort" (ngModelChange)="onFilterChange()" aria-label="Sort listings">
-          <option value="rating">Top rated</option>
-          <option value="price">Lowest price</option>
-          <option value="price_desc">Highest price</option>
-          <option value="name">Name</option>
-          <option value="newest">Newest</option>
-        </select>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <span class="text-muted small fw-semibold">Showing {{ items().length }} of {{ totalCount() }}</span>
+          <span *ngIf="district" class="badge agri-chip-sage">{{ district }}</span>
+          <span *ngIf="category" class="badge agri-chip-sage">{{ category }}</span>
+          <span *ngIf="rentalUnit" class="badge agri-chip-gold">{{ rentalUnit }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <label class="small text-muted d-none d-sm-inline" for="catalogSortSelect">Sort:</label>
+          <select id="catalogSortSelect" class="form-select form-select-sm w-auto" [(ngModel)]="sort" (ngModelChange)="onFilterChange()" aria-label="Sort listings">
+            <option value="rating">Top rated</option>
+            <option value="price">Lowest price</option>
+            <option value="price_desc">Highest price</option>
+            <option value="name">Name</option>
+            <option value="newest">Newest</option>
+          </select>
+        </div>
       </div>
 
       <div *ngIf="error()" class="alert alert-danger d-flex justify-content-between align-items-center" role="alert">
@@ -115,22 +137,7 @@
       <div *ngIf="!loading()" class="row g-3">
         @for (item of items(); track item.id) {
           <div class="col-md-6">
-            <div class="card h-100 agri-card-hover overflow-hidden">
-              <img *ngIf="item.image && !failedImages().has(item.id)" [src]="resolveImage(item.image)" class="card-img-top" style="height:190px;object-fit:cover" [alt]="item.name" (error)="markImageFailed(item.id)">
-              <div *ngIf="!item.image || failedImages().has(item.id)" class="d-flex align-items-center justify-content-center" style="height:190px;background-color:var(--agri-sage);color:var(--agri-forest)"><i class="bi bi-image fs-1"></i></div>
-              <div class="card-body d-flex flex-column p-4">
-                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                  <span class="badge agri-chip-sage">{{ item.category }}</span>
-                  <span class="small fw-semibold"><i class="bi bi-star-fill text-warning"></i> {{ item.rating }} ({{ item.reviews }})</span>
-                </div>
-                <h5 class="mb-1">{{ item.name }}</h5>
-                <p class="text-muted small mb-3"><i class="bi bi-geo-alt"></i> {{ item.district }}</p>
-                <div class="mt-auto pt-2 border-top d-flex justify-content-between align-items-center">
-                  <strong class="text-success fs-5">₹{{ item.baseRent }}<small class="fs-6 fw-normal text-muted">/day</small></strong>
-                  <a [routerLink]="['/equipment', item.id]" class="btn btn-outline-success btn-sm">View details</a>
-                </div>
-              </div>
-            </div>
+            <app-equipment-card [item]="item" [cleanDisplayTitle]="true" [preferCategoryPhoto]="true" ctaLabel="View details" ctaVariant="outline"></app-equipment-card>
           </div>
         } @empty {
           <div *ngIf="!error()" class="col-12">

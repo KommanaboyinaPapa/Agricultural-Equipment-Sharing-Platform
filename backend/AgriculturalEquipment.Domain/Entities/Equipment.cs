@@ -9,6 +9,7 @@ public class Equipment : BaseEntity
     public int OwnerId { get; set; }
     public string District { get; set; } = string.Empty;
     public string? LocationDetails { get; set; }
+    public RentalUnit RentalUnit { get; set; } = RentalUnit.Daily;
     public decimal DailyRate { get; set; }
     public decimal OperatorDailyFee { get; set; }
     public decimal SecurityDeposit { get; set; }
@@ -26,4 +27,6 @@ public class Equipment : BaseEntity
     public ICollection<AvailabilityBlock> AvailabilityBlocks { get; set; } = new List<AvailabilityBlock>();
     public ICollection<Booking> Bookings { get; set; } = new List<Booking>();
     public ICollection<Review> Reviews { get; set; } = new List<Review>();
+    public ICollection<EquipmentImage> Images { get; set; } = new List<EquipmentImage>();
+    public ICollection<EquipmentImplement> Implements { get; set; } = new List<EquipmentImplement>();
 }

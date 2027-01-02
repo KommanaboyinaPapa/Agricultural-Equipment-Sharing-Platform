@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
 import {
   Booking,
@@ -21,11 +21,19 @@ import { DisputeService } from '../../services/dispute.service';
 import { PaymentService } from '../../services/payment.service';
 import { ReviewService } from '../../services/review.service';
 import { BookingTimeline } from '../../shared/booking-timeline/booking-timeline';
+import {
+  applyEquipmentImageFallback,
+  cleanEquipmentDisplayName,
+  resolveCategoryIconClass,
+  resolveEquipmentDisplayImage,
+  statusPillClass
+} from '../../shared/media-utils';
 
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, BookingTimeline],
-  templateUrl: './farmer.html'
+  templateUrl: './farmer.html',
+  styleUrl: './farmer.css'
 })
 export class Farmer implements OnInit {
   private readonly bookingService = inject(BookingService);
@@ -33,12 +41,22 @@ export class Farmer implements OnInit {
   private readonly reviewService = inject(ReviewService);
   private readonly disputeService = inject(DisputeService);
   private readonly dashboardService = inject(DashboardService);
+  private readonly router = inject(Router);
+  private readonly cdr = inject(ChangeDetectorRef);
   readonly auth = inject(AuthService);
+  readonly statusClass = statusPillClass;
+  readonly resolveDisplayPhoto = resolveEquipmentDisplayImage;
+  readonly resolveCategoryIcon = resolveCategoryIconClass;
+  readonly cleanName = cleanEquipmentDisplayName;
+  readonly failedThumbKeys = signal<Set<string>>(new Set());
 
   tab = 'overview';
+  discoveryQuery = '';
+  discoveryDistrict = '';
 
   readonly dashboard = signal<FarmerDashboardDto | null>(null);
   readonly loadingDashboard = signal(true);
+  readonly dashboardError = signal('');
   readonly districts = ANDHRA_PRADESH_DISTRICTS;
   filterStartDate = '';
   filterEndDate = '';
@@ -52,6 +70,7 @@ export class Farmer implements OnInit {
   readonly selectedInspections = signal<HandoverLogDto[]>([]);
   readonly selectedBookingPayments = signal<PaymentRecordDto[]>([]);
   readonly cancelReasonById: Record<number, string> = {};
+  readonly pendingCancelBooking = signal<Booking | null>(null);
 
   readonly payments = signal<PaymentRecordDto[]>([]);
   readonly loadingPayments = signal(true);
@@ -60,10 +79,12 @@ export class Farmer implements OnInit {
 
   readonly reviews = signal<EquipmentReviewDto[]>([]);
   readonly loadingReviews = signal(true);
+  readonly reviewsError = signal('');
   readonly submittingReview = signal(false);
 
   readonly disputes = signal<DisputeDto[]>([]);
   readonly loadingDisputes = signal(true);
+  readonly disputesError = signal('');
   readonly submittingDispute = signal(false);
   readonly selectedDispute = signal<DisputeDto | null>(null);
 
@@ -83,32 +104,62 @@ export class Farmer implements OnInit {
   readonly actionMessage = signal('');
   readonly actionError = signal('');
 
+  readonly pendingBookings = computed(() =>
+    this.bookings().filter(b => b.status === 'Pending')
+  );
+  readonly pendingBookingsCount = computed(() =>
+    this.dashboard()?.pendingBookings ?? this.pendingBookings().length
+  );
+  readonly activeRentals = computed(() =>
+    this.bookings().filter(b => ['Approved', 'InUse', 'Returned'].includes(b.status))
+  );
+  readonly activeBookingsCount = computed(() =>
+    this.dashboard()?.activeBookings ?? this.activeRentals().length
+  );
   readonly approvedBookingsCount = computed(() =>
     this.bookings().filter(b => b.status === 'Approved').length
   );
   readonly cancelledBookingsCount = computed(() =>
     this.bookings().filter(b => b.status === 'Cancelled').length
   );
-  readonly activeBookingsCount = computed(() =>
-    this.dashboard()?.activeBookings
-    ?? this.bookings().filter(b => ['Pending', 'Approved', 'InUse', 'Returned'].includes(b.status)).length
-  );
   readonly completedRentalsCount = computed(() =>
     this.dashboard()?.completedBookings
     ?? this.bookings().filter(b => b.status === 'Completed').length
   );
   readonly reviewedBookingIds = computed(() => new Set(this.reviews().map(r => r.bookingId)));
+  readonly paidBookingIds = computed(() =>
+    new Set(
+      this.payments()
+        .filter(p => p.paymentType === 'BookingPayment' && p.status === 'Paid')
+        .map(p => p.bookingId)
+    )
+  );
+  readonly eligibleReviewBookings = computed(() =>
+    this.bookings().filter(b => b.status === 'Completed' && !this.reviewedBookingIds().has(b.id))
+  );
+  readonly depositsRefundedTotal = computed(() =>
+    this.payments()
+      .filter(p => p.paymentType === 'DepositRefund' || p.paymentType === 'DepositSettlement')
+      .reduce((s, p) => s + p.amount, 0)
+  );
   readonly totalSpent = computed(() => {
     const dash = this.dashboard();
     if (dash) return dash.totalSpent;
     const paid = this.payments()
       .filter(p => p.paymentType === 'BookingPayment' && p.status === 'Paid')
       .reduce((s, p) => s + p.amount, 0);
-    const refunded = this.payments()
-      .filter(p => p.paymentType === 'DepositRefund' || p.paymentType === 'DepositSettlement')
-      .reduce((s, p) => s + p.amount, 0);
-    return Math.max(0, paid - refunded);
+    return Math.max(0, paid - this.depositsRefundedTotal());
   });
+  selectedPaymentAlreadyPaid(): boolean {
+    return this.paidBookingIds().has(Number(this.selectedPaymentBooking));
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.pendingCancelBooking() && this.busyBookingId() === null) {
+      this.pendingCancelBooking.set(null);
+    }
+  }
 
   ngOnInit(): void {
     this.loadDashboard();
@@ -120,11 +171,12 @@ export class Farmer implements OnInit {
 
   loadDashboard(): void {
     if (this.filterStartDate && this.filterEndDate && this.filterEndDate < this.filterStartDate) {
-      this.actionError.set('Filter end date must be on or after start date.');
+      this.dashboardError.set('Filter end date must be on or after start date.');
       return;
     }
 
     this.loadingDashboard.set(true);
+    this.dashboardError.set('');
     const filter: DashboardFilterDto = {
       startDate: this.filterStartDate || undefined,
       endDate: this.filterEndDate || undefined,
@@ -135,7 +187,7 @@ export class Farmer implements OnInit {
       .pipe(finalize(() => this.loadingDashboard.set(false)))
       .subscribe({
         next: data => this.dashboard.set(data),
-        error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to load farmer dashboard.'))
+        error: err => this.dashboardError.set(extractHttpErrorMessage(err, 'Unable to load farmer dashboard.'))
       });
   }
 
@@ -143,7 +195,7 @@ export class Farmer implements OnInit {
     this.filterStartDate = '';
     this.filterEndDate = '';
     this.filterDistrict = '';
-    this.actionError.set('');
+    this.dashboardError.set('');
     this.loadDashboard();
   }
 
@@ -194,21 +246,23 @@ export class Farmer implements OnInit {
 
   loadReviews(): void {
     this.loadingReviews.set(true);
+    this.reviewsError.set('');
     this.reviewService.getMyReviews()
       .pipe(finalize(() => this.loadingReviews.set(false)))
       .subscribe({
         next: list => this.reviews.set(list),
-        error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to load your reviews.'))
+        error: err => this.reviewsError.set(extractHttpErrorMessage(err, 'Unable to load your reviews.'))
       });
   }
 
   loadDisputes(): void {
     this.loadingDisputes.set(true);
+    this.disputesError.set('');
     this.disputeService.getMyDisputes()
       .pipe(finalize(() => this.loadingDisputes.set(false)))
       .subscribe({
         next: list => this.disputes.set(list),
-        error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to load your disputes.'))
+        error: err => this.disputesError.set(extractHttpErrorMessage(err, 'Unable to load your disputes.'))
       });
   }
 
@@ -236,6 +290,18 @@ export class Farmer implements OnInit {
       },
       error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to load booking details.'))
     });
+  }
+
+  requestCancel(b: Booking): void {
+    if (this.busyBookingId() !== null || (b.status !== 'Pending' && b.status !== 'Approved')) return;
+    this.pendingCancelBooking.set(b);
+  }
+
+  confirmCancel(): void {
+    const target = this.pendingCancelBooking();
+    if (!target || this.busyBookingId() !== null) return;
+    this.pendingCancelBooking.set(null);
+    this.cancel(target);
   }
 
   cancel(b: Booking): void {
@@ -271,6 +337,10 @@ export class Farmer implements OnInit {
       this.actionError.set('Rejected or cancelled bookings cannot be paid.');
       return;
     }
+    if (this.paidBookingIds().has(booking.id)) {
+      this.actionError.set(`Booking #${booking.id} has already been paid.`);
+      return;
+    }
     if (!this.paymentMethod.trim()) {
       this.actionError.set('Select a payment method.');
       return;
@@ -291,11 +361,15 @@ export class Farmer implements OnInit {
           if (record.status === 'Failed') {
             this.actionError.set(`Mock payment failed (${record.transactionReference}). You may retry.`);
           } else {
-            this.actionMessage.set(`Mock payment recorded (${record.transactionReference}) for ₹${record.amount}.`);
+            this.actionMessage.set(`Mock payment recorded (${record.transactionReference}) for ₹${this.formatInr(record.amount)}.`);
+            this.selectedPaymentBooking = 0;
           }
           this.loadPayments();
           this.loadBookings();
           this.loadDashboard();
+          if (this.selectedBooking()?.id === booking.id) {
+            this.refreshSelectedArtifacts(booking.id);
+          }
         },
         error: err => {
           this.actionError.set(extractHttpErrorMessage(err, 'Unable to process mock payment.'));
@@ -311,6 +385,10 @@ export class Farmer implements OnInit {
     const booking = this.bookings().find(b => b.id === bookingId && b.status === 'Completed');
     if (!booking) {
       this.actionError.set('Select a completed booking to review.');
+      return;
+    }
+    if (this.reviewedBookingIds().has(bookingId)) {
+      this.actionError.set('A review has already been submitted for this booking.');
       return;
     }
 
@@ -332,7 +410,7 @@ export class Farmer implements OnInit {
         next: () => {
           this.comment = '';
           this.selectedReviewBooking = 0;
-          this.actionMessage.set('Review submitted and rating updated.');
+          this.actionMessage.set('Review submitted and equipment rating updated.');
           this.loadReviews();
           this.loadDashboard();
         },
@@ -392,6 +470,69 @@ export class Farmer implements OnInit {
     this.disputeService.getById(d.id).subscribe({
       next: detail => this.selectedDispute.set(detail),
       error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to load dispute details.'))
+    });
+  }
+
+  selectTab(nextTab: string): void {
+    this.tab = nextTab;
+    this.cdr.markForCheck();
+  }
+
+  openBookingFromOverview(b: Booking): void {
+    this.selectTab('bookings');
+    this.selectedBooking.set(b);
+    this.refreshSelectedArtifacts(b.id);
+  }
+
+  exploreEquipment(categoryKeyword?: string): void {
+    const q = (categoryKeyword ?? this.discoveryQuery).trim();
+    const district = this.discoveryDistrict.trim();
+    void this.router.navigate(['/equipment'], {
+      queryParams: {
+        q: q || undefined,
+        district: district || undefined
+      }
+    });
+  }
+
+  paymentRentalAmount(p: PaymentRecordDto): number {
+    if (p.paymentType !== 'BookingPayment') return 0;
+    const rentAndOp = (p.bookingBaseRent ?? 0) + (p.bookingOperatorFee ?? 0);
+    if (rentAndOp > 0) return rentAndOp;
+    return Math.max(0, p.amount - p.depositPortion);
+  }
+
+  paymentTypeLabel(paymentType: string): string {
+    switch (paymentType) {
+      case 'BookingPayment': return 'Booking Payment';
+      case 'DepositSettlement': return 'Deposit Settlement';
+      case 'DepositRefund': return 'Deposit Refund';
+      default: return paymentType;
+    }
+  }
+
+  paymentTypeBadgeClass(paymentType: string): string {
+    switch (paymentType) {
+      case 'BookingPayment': return 'badge bg-success-subtle text-success';
+      case 'DepositRefund': return 'badge bg-info-subtle text-info-emphasis';
+      case 'DepositSettlement': return 'badge bg-warning-subtle text-warning-emphasis';
+      default: return 'badge bg-secondary-subtle text-secondary';
+    }
+  }
+
+  disputeStatusLabel(status: string): string {
+    return status === 'UnderReview' ? 'In Review' : status;
+  }
+
+  formatInr(amount: number): string {
+    return amount.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  }
+
+  onThumbImageError(event: Event, key: string, category?: string | null, name?: string | null): void {
+    applyEquipmentImageFallback(event, category, name, () => {
+      const next = new Set(this.failedThumbKeys());
+      next.add(key);
+      this.failedThumbKeys.set(next);
     });
   }
 

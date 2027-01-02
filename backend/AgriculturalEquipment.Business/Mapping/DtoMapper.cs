@@ -17,14 +17,43 @@ internal static class DtoMapper
             user.Role.ToString(),
             user.PhoneNumber,
             user.District,
+            user.Village,
             user.IsActive,
             user.CreatedAt);
 
-    public static CategoryDto ToCategoryDto(EquipmentCategory category, int count = 0) =>
-        new(category.Id, category.Name, category.Icon, category.Description, category.IsActive, count);
+    public static CategoryDto ToCategoryDto(
+        EquipmentCategory category,
+        int count = 0,
+        int approvedCount = 0,
+        int pendingCount = 0,
+        int rejectedCount = 0,
+        int archivedCount = 0) =>
+        new(category.Id, category.Name, category.Icon, category.Description, category.IsActive, count, approvedCount, pendingCount, rejectedCount, archivedCount);
 
-    public static EquipmentDto ToEquipmentDto(Equipment e) =>
-        new(
+    public static EquipmentDto ToEquipmentDto(Equipment e)
+    {
+        var images = e.Images?
+            .OrderBy(i => i.DisplayOrder)
+            .ThenBy(i => i.Id)
+            .Select(i => new EquipmentImageDto(i.Id, i.ImageUrl, i.DisplayOrder, i.IsPrimary))
+            .ToList() ?? [];
+
+        var implements = e.Implements?
+            .OrderBy(m => m.Id)
+            .Select(m => new EquipmentImplementDto(
+                m.Id,
+                m.Name,
+                m.ImplementType,
+                m.Specification,
+                m.IsIncludedInRate,
+                m.AdditionalRate))
+            .ToList() ?? [];
+
+        var primaryImage = images.FirstOrDefault(i => i.IsPrimary)?.ImageUrl
+            ?? e.ImageUrl
+            ?? images.FirstOrDefault()?.ImageUrl;
+
+        return new(
             e.Id,
             e.Name,
             e.CategoryId,
@@ -42,11 +71,15 @@ internal static class DtoMapper
             e.IsAvailable,
             e.VerificationStatus.ToString(),
             e.VerificationNotes,
-            e.ImageUrl,
+            primaryImage,
             e.Description,
             DeserializeSpecs(e.SpecificationsJson),
             e.CreatedAt,
-            e.UpdatedAt);
+            e.UpdatedAt,
+            e.RentalUnit.ToString(),
+            images,
+            implements);
+    }
 
     public static AvailabilityBlockDto ToAvailabilityBlockDto(AvailabilityBlock b) =>
         new(
@@ -116,7 +149,15 @@ internal static class DtoMapper
             handover is null ? null : ToHandoverLogDto(handover),
             returnLog is null ? null : ToHandoverLogDto(returnLog),
             history,
-            b.CreatedAt);
+            b.CreatedAt,
+            b.RentalUnit.ToString(),
+            b.DurationUnits > 0m ? b.DurationUnits : b.RentalDays,
+            b.StartDateTime == default ? Domain.Common.BookingOverlapRules.GetDailyStartDateTime(b.StartDate) : b.StartDateTime,
+            b.EndDateTime == default ? Domain.Common.BookingOverlapRules.GetDailyEndDateTime(b.EndDate) : b.EndDateTime,
+            b.DailyRateSnapshot,
+            b.OperatorDailyFeeSnapshot,
+            b.Equipment?.ImageUrl,
+            b.Equipment?.Category?.Name);
     }
 
     public static PaymentRecordDto ToPaymentDto(PaymentRecord p) =>
@@ -132,7 +173,12 @@ internal static class DtoMapper
             p.Status.ToString(),
             p.TransactionReference,
             p.Notes,
-            p.PaidAt);
+            p.PaidAt,
+            IsMockPayment: true,
+            PayerName: p.PayerUser?.FullName,
+            BookingBaseRent: p.Booking?.BaseRentAmount ?? 0m,
+            BookingOperatorFee: p.Booking?.OperatorFeeAmount ?? 0m,
+            BookingDeposit: p.Booking?.SecurityDepositAmount ?? 0m);
 
     public static ReviewDto ToReviewDto(Review r) =>
         new(
@@ -160,7 +206,9 @@ internal static class DtoMapper
             d.ResolvedByUserId,
             d.ResolvedByUser?.FullName,
             d.CreatedAt,
-            d.ResolvedAt);
+            d.ResolvedAt,
+            d.Booking?.Farmer?.FullName,
+            d.Booking?.Equipment?.Owner?.FullName);
 
     public static string SerializeSpecs(Dictionary<string, string>? specs) =>
         specs is null || specs.Count == 0 ? "{}" : JsonSerializer.Serialize(specs, JsonOptions);

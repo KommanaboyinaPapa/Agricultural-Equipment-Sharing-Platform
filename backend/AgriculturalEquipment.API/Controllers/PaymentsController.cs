@@ -1,6 +1,7 @@
 using AgriculturalEquipment.API.Security;
 using AgriculturalEquipment.Business.DTOs;
 using AgriculturalEquipment.Business.Interfaces;
+using AgriculturalEquipment.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -55,5 +56,18 @@ public class PaymentsController : ControllerBase
     {
         var payments = await _paymentService.GetAllPaymentsForAdminAsync(cancellationToken);
         return Ok(new ApiResponse<IReadOnlyList<PaymentRecordDto>>(true, "All payment records retrieved.", payments));
+    }
+
+    [HttpGet("admin/paged")]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<PaymentRecordDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<PagedResult<PaymentRecordDto>>>> AllPaymentsPaged(
+        [FromQuery] PaymentType? paymentType = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _paymentService.GetPagedPaymentsForAdminAsync(paymentType, page, pageSize, cancellationToken);
+        return Ok(new ApiResponse<PagedResult<PaymentRecordDto>>(true, "Paged payment records retrieved for admin.", result));
     }
 }

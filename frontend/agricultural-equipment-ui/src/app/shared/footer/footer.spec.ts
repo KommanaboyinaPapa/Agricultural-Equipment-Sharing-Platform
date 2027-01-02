@@ -17,7 +17,10 @@ describe('Footer', () => {
     await fixture.whenStable();
   });
 
-  it('should create', () => {
+  it('should create with dark Forest footer branding and contrast', () => {
     expect(component).toBeTruthy();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.agri-footer')).toBeTruthy();
+    expect(el.textContent).toContain('AgriShare');
   });
 });

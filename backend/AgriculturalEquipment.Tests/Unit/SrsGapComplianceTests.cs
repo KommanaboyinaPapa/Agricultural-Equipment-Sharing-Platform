@@ -10,6 +10,7 @@ using AgriculturalEquipment.Domain.Enums;
 using AgriculturalEquipment.Domain.Exceptions;
 using AgriculturalEquipment.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit.Abstractions;
@@ -46,6 +47,7 @@ public class SrsGapComplianceTests
             Email = "lakshmi@agrishare.test",
             Role = UserRole.Farmer,
             District = "Guntur",
+            Village = "Tenali",
             TokenVersion = 3
         };
 
@@ -53,6 +55,7 @@ public class SrsGapComplianceTests
         var parsed = new JwtSecurityTokenHandler().ReadJwtToken(token);
 
         Assert.Equal("Guntur", parsed.Claims.FirstOrDefault(c => c.Type == "district")?.Value);
+        Assert.Equal("Tenali", parsed.Claims.FirstOrDefault(c => c.Type == "village")?.Value);
         Assert.Equal("42", parsed.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Sub)?.Value);
     }
 
@@ -301,5 +304,78 @@ public class SrsGapComplianceTests
         var maxMs = timingsMs.Max();
         _output.WriteLine($"Benchmark dataset: 1051 approved listings, District+HasOperator+Sort+Pagination (10 iterations): avg={avgMs:F2} ms, max={maxMs:F2} ms");
         Assert.True(maxMs < 300.0, $"Expected paginated search < 300ms, observed max={maxMs:F2} ms");
+    }
+
+    [Fact]
+    public async Task AdminSeed_SupportsEnvironmentVariableOverrides_AngleBracketPasswords_AndMalformedHashRecovery()
+    {
+        using var db = new SqliteUnitContext();
+        var hasher = new BCryptPasswordHasher();
+
+        // Simulate corrupted/legacy non-BCrypt hash on existing Admin account
+        await db.Context.Users.AddAsync(new User
+        {
+            FullName = "Legacy Admin",
+            Email = "Admin.Env@AgriShare.Test",
+            PasswordHash = "not-a-valid-bcrypt-hash",
+            Role = UserRole.Admin,
+            District = "Pune",
+            TokenVersion = 0,
+            IsActive = true
+        });
+        await db.Context.SaveChangesAsync();
+
+        // VerifyPassword returns false cleanly instead of throwing SaltParseException
+        Assert.False(hasher.VerifyPassword("AnyPassword!1", "not-a-valid-bcrypt-hash"));
+
+        const string emailEnvKey = "AdminSeed__Email";
+        const string passEnvKey = "AdminSeed__Password";
+        const string districtEnvKey = "AdminSeed__District";
+        var prevEmail = Environment.GetEnvironmentVariable(emailEnvKey);
+        var prevPass = Environment.GetEnvironmentVariable(passEnvKey);
+        var prevDist = Environment.GetEnvironmentVariable(districtEnvKey);
+
+        try
+        {
+            Environment.SetEnvironmentVariable(emailEnvKey, "admin.env@agrishare.test");
+            Environment.SetEnvironmentVariable(passEnvKey, "Strong<Env>Pass#2026!");
+            Environment.SetEnvironmentVariable(districtEnvKey, "Guntur");
+
+            var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["AdminSeed:Email"] = "fallback@example.com",
+                    ["AdminSeed:Password"] = "FallbackPass#999",
+                    ["AdminSeed:District"] = "Krishna"
+                })
+                .AddEnvironmentVariables()
+                .Build();
+
+            var settings = config.GetSection("AdminSeed").Get<AdminSeedSettings>();
+            Assert.NotNull(settings);
+            Assert.Equal("admin.env@agrishare.test", settings!.Email);
+            Assert.Equal("Strong<Env>Pass#2026!", settings.Password);
+            Assert.Equal("Guntur", settings.District);
+
+            await DatabaseSeeder.SeedAsync(
+                db.Context,
+                hasher.HashPassword,
+                settings,
+                NullLogger.Instance,
+                CancellationToken.None,
+                hasher.VerifyPassword);
+
+            var synced = await db.Context.Users.AsNoTracking().SingleAsync(u => u.Role == UserRole.Admin);
+            Assert.Equal("admin.env@agrishare.test", synced.Email);
+            Assert.Equal("Guntur", synced.District);
+            Assert.Equal(1, synced.TokenVersion);
+            Assert.True(hasher.VerifyPassword("Strong<Env>Pass#2026!", synced.PasswordHash));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(emailEnvKey, prevEmail);
+            Environment.SetEnvironmentVariable(passEnvKey, prevPass);
+            Environment.SetEnvironmentVariable(districtEnvKey, prevDist);
+        }
     }
 }

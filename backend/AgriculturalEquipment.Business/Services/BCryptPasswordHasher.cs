@@ -10,5 +10,23 @@ public class BCryptPasswordHasher : IPasswordHasher
         => BCrypt.Net.BCrypt.HashPassword(password, workFactor: WorkFactor);
 
     public bool VerifyPassword(string password, string passwordHash)
-        => !string.IsNullOrEmpty(passwordHash) && BCrypt.Net.BCrypt.Verify(password, passwordHash);
+    {
+        if (string.IsNullOrEmpty(passwordHash))
+        {
+            return false;
+        }
+
+        try
+        {
+            return BCrypt.Net.BCrypt.Verify(password, passwordHash);
+        }
+        catch (BCrypt.Net.SaltParseException)
+        {
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
 }

@@ -23,6 +23,7 @@ export function mapUserProfile(dto: UserProfileDto): User {
     role: dto.role,
     phoneNumber: dto.phoneNumber ?? null,
     district: dto.district ?? null,
+    village: dto.village ?? null,
     isActive: dto.isActive,
     createdAt: dto.createdAt
   };
@@ -46,6 +47,7 @@ export function normalizeStoredUser(raw: Partial<User> | null | undefined): User
     role: raw.role,
     phoneNumber: raw.phoneNumber ?? null,
     district: raw.district ?? null,
+    village: raw.village ?? null,
     isActive: raw.isActive,
     createdAt: raw.createdAt
   };

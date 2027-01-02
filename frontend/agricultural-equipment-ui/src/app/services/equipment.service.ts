@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
+  AddEquipmentImageRequestDto,
   ApiResponse,
   CreateEquipmentRequestDto,
   Equipment,
@@ -35,6 +36,7 @@ export class EquipmentService {
     if (query.endDate?.trim()) params = params.set('endDate', query.endDate.trim());
     if (query.availableOnly !== undefined && query.availableOnly !== null) params = params.set('availableOnly', String(query.availableOnly));
     if (query.hasOperator !== undefined && query.hasOperator !== null) params = params.set('hasOperator', String(query.hasOperator));
+    if (query.rentalUnit?.trim()) params = params.set('rentalUnit', query.rentalUnit.trim());
     if (query.sort?.trim()) params = params.set('sort', query.sort.trim());
     if (query.page !== undefined) params = params.set('page', String(query.page));
     if (query.pageSize !== undefined) params = params.set('pageSize', String(query.pageSize));
@@ -63,6 +65,23 @@ export class EquipmentService {
     }
 
     return this.http.get<ApiResponse<Equipment[]>>(`${this.baseUrl}/admin`, { params }).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to load equipment listings for verification.'))
+    );
+  }
+
+  getPagedForAdmin(
+    status?: EquipmentVerificationStatus | '',
+    page = 1,
+    pageSize = 20
+  ): Observable<PagedResult<Equipment>> {
+    let params = new HttpParams()
+      .set('page', String(page))
+      .set('pageSize', String(pageSize));
+    if (status) {
+      params = params.set('status', status);
+    }
+
+    return this.http.get<ApiResponse<PagedResult<Equipment>>>(`${this.baseUrl}/admin/paged`, { params }).pipe(
       map(res => unwrapApiResponse(res, 'Unable to load equipment listings for verification.'))
     );
   }
@@ -123,6 +142,43 @@ export class EquipmentService {
     );
   }
 
+  uploadGalleryImage(id: number, file: File, isPrimary = false): Observable<Equipment> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('isPrimary', String(isPrimary));
+    return this.http.post<ApiResponse<Equipment>>(`${this.baseUrl}/${id}/images/upload`, formData).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to upload gallery image.'))
+    );
+  }
+
+  addGalleryImage(id: number, payload: AddEquipmentImageRequestDto): Observable<Equipment> {
+    const body: AddEquipmentImageRequestDto = {
+      imageUrl: payload.imageUrl.trim(),
+      isPrimary: Boolean(payload.isPrimary)
+    };
+    return this.http.post<ApiResponse<Equipment>>(`${this.baseUrl}/${id}/images`, body).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to attach gallery image.'))
+    );
+  }
+
+  setPrimaryImage(id: number, imageId: number): Observable<Equipment> {
+    return this.http.patch<ApiResponse<Equipment>>(`${this.baseUrl}/${id}/images/${imageId}/primary`, {}).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to set primary image.'))
+    );
+  }
+
+  reorderImages(id: number, imageIds: number[]): Observable<Equipment> {
+    return this.http.patch<ApiResponse<Equipment>>(`${this.baseUrl}/${id}/images/reorder`, { imageIds }).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to reorder gallery images.'))
+    );
+  }
+
+  deleteGalleryImage(id: number, imageId: number): Observable<Equipment> {
+    return this.http.delete<ApiResponse<Equipment>>(`${this.baseUrl}/${id}/images/${imageId}`).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to delete gallery image.'))
+    );
+  }
+
   private normalizePayload(payload: CreateEquipmentRequestDto): CreateEquipmentRequestDto {
     const specs: Record<string, string> = {};
     if (payload.specifications) {
@@ -135,7 +191,7 @@ export class EquipmentService {
       }
     }
 
-    return {
+    const body: CreateEquipmentRequestDto = {
       name: payload.name.trim(),
       categoryId: Number(payload.categoryId),
       district: payload.district.trim(),
@@ -144,8 +200,24 @@ export class EquipmentService {
       operatorFee: Number(payload.operatorFee),
       deposit: Number(payload.deposit),
       image: payload.image?.trim() || null,
+      rentalUnit: payload.rentalUnit || 'Daily',
       description: payload.description.trim(),
       specifications: specs
     };
+
+    if (payload.galleryImageUrls && payload.galleryImageUrls.length > 0) {
+      body.galleryImageUrls = payload.galleryImageUrls.map(u => u.trim()).filter(Boolean);
+    }
+    if (payload.implements !== undefined) {
+      body.implements = (payload.implements ?? []).map(m => ({
+        name: m.name.trim(),
+        implementType: m.implementType.trim(),
+        specification: m.specification?.trim() || null,
+        isIncludedInRate: Boolean(m.isIncludedInRate),
+        additionalRate: m.isIncludedInRate ? 0 : Number(m.additionalRate || 0)
+      }));
+    }
+
+    return body;
   }
 }

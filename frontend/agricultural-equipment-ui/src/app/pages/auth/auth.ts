@@ -5,12 +5,19 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { Role, SelfRegisterRole } from '../../models/platform.models';
 import { ANDHRA_PRADESH_DISTRICTS } from '../../constants/districts';
+import {
+  PASSWORD_POLICY_MESSAGE,
+  PASSWORD_POLICY_PATTERN,
+  PHONE_PATTERN,
+  PHONE_VALIDATION_MESSAGE
+} from '../../constants/validation';
 import { AuthService } from '../../services/auth.service';
 
 @Component({
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule],
-  templateUrl: './auth.html'
+  templateUrl: './auth.html',
+  styleUrl: './auth.css'
 })
 export class Auth implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
@@ -31,7 +38,8 @@ export class Auth implements OnInit, OnDestroy {
     password: ['', [Validators.required, Validators.maxLength(100)]],
     role: ['Farmer' as Role, [Validators.required]],
     phoneNumber: ['', [Validators.maxLength(30)]],
-    district: ['', [Validators.maxLength(100)]]
+    district: ['', [Validators.maxLength(100)]],
+    village: ['', [Validators.maxLength(120)]]
   });
 
   constructor() {
@@ -92,8 +100,13 @@ export class Auth implements OnInit, OnDestroy {
     }
 
     if (currentMode === 'register') {
-      if (password.length < 6) {
-        this.authError.set('Password must be at least 6 characters long.');
+      if (!PASSWORD_POLICY_PATTERN.test(password)) {
+        this.authError.set(PASSWORD_POLICY_MESSAGE);
+        return;
+      }
+      const cleanPhone = this.form.controls.phoneNumber.value.trim();
+      if (cleanPhone && !PHONE_PATTERN.test(cleanPhone)) {
+        this.authError.set(PHONE_VALIDATION_MESSAGE);
         return;
       }
       if (role === 'Admin') {
@@ -115,7 +128,8 @@ export class Auth implements OnInit, OnDestroy {
           password,
           role: role as SelfRegisterRole,
           phoneNumber: this.form.controls.phoneNumber.value.trim() || null,
-          district: this.form.controls.district.value.trim() || null
+          district: this.form.controls.district.value.trim() || null,
+          village: this.form.controls.village.value.trim() || null
         })
       : this.auth.login({
           email: cleanEmail,

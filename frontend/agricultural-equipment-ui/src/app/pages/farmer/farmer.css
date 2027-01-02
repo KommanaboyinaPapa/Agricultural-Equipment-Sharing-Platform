@@ -1,0 +1,82 @@
+.farmer-discovery-card {
+  background-color: var(--agri-surface);
+  border: 1px solid var(--agri-border);
+  border-top: 3px solid var(--agri-gold);
+  border-radius: 0.9rem;
+  box-shadow: var(--agri-shadow-sm);
+}
+
+.farmer-quick-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--agri-forest);
+  background-color: var(--agri-sage);
+  border: 1px solid var(--agri-sage-strong);
+  border-radius: 999px;
+  padding: 0.28rem 0.72rem;
+}
+
+.farmer-quick-pill:hover {
+  background-color: var(--agri-forest);
+  border-color: var(--agri-forest);
+  color: #ffffff;
+}
+
+.farmer-active-row {
+  border: 1px solid var(--agri-border);
+  background-color: var(--agri-bg);
+  border-radius: 0.75rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.farmer-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.95rem;
+}
+
+.farmer-eq-thumb {
+  width: 52px;
+  height: 40px;
+  border-radius: 0.5rem;
+  object-fit: cover;
+  border: 1px solid var(--agri-border);
+  flex-shrink: 0;
+}
+
+.farmer-eq-thumb-placeholder {
+  width: 52px;
+  height: 40px;
+  border-radius: 0.5rem;
+  border: 1px solid var(--agri-border);
+  background-color: var(--agri-sage);
+  color: var(--agri-forest);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.farmer-bookings-table {
+  min-width: 820px;
+}
+
+.farmer-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(16, 54, 41, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1080;
+}
+
+.farmer-confirm-dialog {
+  width: 100%;
+  max-width: 460px;
+  border-color: var(--agri-border);
+  background-color: var(--agri-white, #ffffff);
+}

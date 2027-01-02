@@ -184,4 +184,113 @@ public class SrsGapApiTests : IClassFixture<CustomWebApplicationFactory>
         resp.EnsureSuccessStatusCode();
         return (await resp.Content.ReadFromJsonAsync<ApiResponse<AuthResponseDto>>(JsonOptions))!.Data!;
     }
+
+    [Fact]
+    public async Task MultiImageGallery_And_CompatibleImplements_EnforceAuthAndSecurityOverHttp()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var owner = await RegisterAsync("Gallery Owner", $"gal.own.{suffix}@test.local", "Owner@123", "Owner", "Guntur");
+        var otherOwner = await RegisterAsync("Other Gallery Owner", $"gal.oth.{suffix}@test.local", "Owner@123", "Owner", "Krishna");
+        var farmer = await RegisterAsync("Gallery Farmer", $"gal.farm.{suffix}@test.local", "Farmer@123", "Farmer", "Guntur");
+
+        var categoriesResp = await _client.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories", JsonOptions);
+        var categoryId = categoriesResp!.Data!.First().Id;
+
+        SetBearer(owner.Token);
+        var createResp = await _client.PostAsJsonAsync("/api/equipment", new CreateEquipmentRequestDto
+        {
+            Name = $"Gallery Tractor {suffix}",
+            CategoryId = categoryId,
+            District = "Guntur",
+            BaseRent = 2200m,
+            OperatorFee = 500m,
+            Deposit = 5000m,
+            Description = "Multi-image and implements HTTP integration tractor.",
+            Implements =
+            [
+                new EquipmentImplementInputDto { Name = "Disc Harrow", ImplementType = "Tillage", Specification = "16 disc", IsIncludedInRate = true }
+            ]
+        });
+        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+        var eq = (await createResp.Content.ReadFromJsonAsync<ApiResponse<EquipmentDto>>(JsonOptions))!.Data!;
+        Assert.Single(eq.Implements!);
+
+        var uploadedFiles = new List<string>();
+        try
+        {
+            // Upload two real PNG images to the gallery
+            using (var png1 = CreatePngUploadContent())
+            {
+                var up1 = await _client.PostAsync($"/api/equipment/{eq.Id}/images/upload", png1);
+                Assert.Equal(HttpStatusCode.Created, up1.StatusCode);
+                eq = (await up1.Content.ReadFromJsonAsync<ApiResponse<EquipmentDto>>(JsonOptions))!.Data!;
+                uploadedFiles.Add(eq.Images!.Last().ImageUrl);
+            }
+
+            using (var png2 = CreatePngUploadContent())
+            {
+                var up2 = await _client.PostAsync($"/api/equipment/{eq.Id}/images/upload", png2);
+                Assert.Equal(HttpStatusCode.Created, up2.StatusCode);
+                eq = (await up2.Content.ReadFromJsonAsync<ApiResponse<EquipmentDto>>(JsonOptions))!.Data!;
+                uploadedFiles.Add(eq.Images!.Last().ImageUrl);
+            }
+
+            Assert.Equal(2, eq.Images!.Count);
+            var img1Id = eq.Images[0].Id;
+            var img2Id = eq.Images[1].Id;
+
+            // Spoofed file rejected (400)
+            using (var badForm = new MultipartFormDataContent())
+            {
+                var badBytes = new ByteArrayContent("spoofed"u8.ToArray());
+                badBytes.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+                badForm.Add(badBytes, "file", "fake.png");
+                var spoofResp = await _client.PostAsync($"/api/equipment/{eq.Id}/images/upload", badForm);
+                Assert.Equal(HttpStatusCode.BadRequest, spoofResp.StatusCode);
+            }
+
+            // Farmer and unrelated Owner blocked (403)
+            SetBearer(farmer.Token);
+            Assert.Equal(HttpStatusCode.Forbidden, (await _client.DeleteAsync($"/api/equipment/{eq.Id}/images/{img2Id}")).StatusCode);
+
+            SetBearer(otherOwner.Token);
+            Assert.Equal(HttpStatusCode.Forbidden, (await _client.PatchAsync($"/api/equipment/{eq.Id}/images/{img2Id}/primary", null)).StatusCode);
+
+            // Owner promotes img2 to primary & reorders [img2, img1]
+            SetBearer(owner.Token);
+            var primaryResp = await _client.PatchAsync($"/api/equipment/{eq.Id}/images/{img2Id}/primary", null);
+            Assert.Equal(HttpStatusCode.OK, primaryResp.StatusCode);
+            var afterPrimary = (await primaryResp.Content.ReadFromJsonAsync<ApiResponse<EquipmentDto>>(JsonOptions))!.Data!;
+            Assert.Equal(eq.Images[1].ImageUrl, afterPrimary.Image);
+
+            var reorderResp = await _client.PatchAsJsonAsync($"/api/equipment/{eq.Id}/images/reorder", new ReorderEquipmentImagesRequestDto
+            {
+                ImageIds = [img2Id, img1Id]
+            });
+            Assert.Equal(HttpStatusCode.OK, reorderResp.StatusCode);
+
+            // Owner deletes img1 -> orphaned file removed from disk
+            var deletedUrl = eq.Images[0].ImageUrl;
+            var delResp = await _client.DeleteAsync($"/api/equipment/{eq.Id}/images/{img1Id}");
+            Assert.Equal(HttpStatusCode.OK, delResp.StatusCode);
+
+            _client.DefaultRequestHeaders.Authorization = null;
+            Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(deletedUrl)).StatusCode);
+        }
+        finally
+        {
+            var env = _factory.Services.GetRequiredService<IWebHostEnvironment>();
+            var webRoot = string.IsNullOrWhiteSpace(env.WebRootPath)
+                ? Path.Combine(env.ContentRootPath, "wwwroot")
+                : env.WebRootPath;
+            foreach (var rel in uploadedFiles)
+            {
+                var filePath = Path.Combine(webRoot, rel.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(filePath))
+                {
+                    File.Delete(filePath);
+                }
+            }
+        }
+    }
 }

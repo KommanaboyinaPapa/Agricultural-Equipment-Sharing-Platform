@@ -1,0 +1,54 @@
+.detail-gallery-stage {
+  background-color: var(--agri-sage);
+}
+
+.detail-hero-img {
+  width: 100%;
+  max-height: 430px;
+  object-fit: cover;
+  display: block;
+}
+
+.detail-img-fallback {
+  height: 330px;
+  background-color: var(--agri-sage);
+  color: var(--agri-forest);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1rem;
+}
+
+.detail-fallback-badge {
+  width: 68px;
+  height: 68px;
+  border-radius: 1rem;
+  background-color: var(--agri-surface);
+  border: 1px solid var(--agri-sage-strong);
+  display: grid;
+  place-items: center;
+}
+
+.detail-thumb-rail {
+  background-color: var(--agri-bg);
+}
+
+.detail-thumb-img {
+  width: 80px;
+  height: 56px;
+  object-fit: cover;
+  display: block;
+}
+
+.detail-booking-card {
+  border-top: 3px solid var(--agri-forest);
+}
+
+@media (min-width: 992px) {
+  .detail-sticky-col {
+    position: sticky;
+    top: 84px;
+  }
+}

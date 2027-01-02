@@ -24,6 +24,7 @@ export interface UserProfileDto {
   role: Role;
   phoneNumber?: string | null;
   district?: string | null;
+  village?: string | null;
   isActive: boolean;
   createdAt: string;
 }
@@ -41,6 +42,7 @@ export interface RegisterRequestDto {
   role: SelfRegisterRole;
   phoneNumber?: string | null;
   district?: string | null;
+  village?: string | null;
 }
 
 export interface LoginRequestDto {
@@ -53,6 +55,7 @@ export interface UpdateProfileRequestDto {
   fullName: string;
   phoneNumber?: string | null;
   district?: string | null;
+  village?: string | null;
 }
 
 export interface ChangePasswordRequestDto {
@@ -68,10 +71,12 @@ export interface User {
   role: Role;
   phoneNumber?: string | null;
   district?: string | null;
+  village?: string | null;
   isActive?: boolean;
   createdAt?: string;
 }
 export type EquipmentVerificationStatus = 'Pending' | 'Approved' | 'Rejected' | 'Archived';
+export type RentalUnit = 'Daily' | 'Hourly';
 export type EquipmentSortOption = 'rating' | 'price' | 'price_asc' | 'price_desc' | 'name' | 'newest';
 
 export interface Category {
@@ -81,6 +86,10 @@ export interface Category {
   description?: string | null;
   isActive?: boolean;
   count: number;
+  approvedCount?: number;
+  pendingCount?: number;
+  rejectedCount?: number;
+  archivedCount?: number;
 }
 
 export interface CreateCategoryRequestDto {
@@ -94,6 +103,35 @@ export interface UpdateCategoryRequestDto {
   icon?: string | null;
   description?: string | null;
   isActive: boolean;
+}
+
+export interface EquipmentImageDto {
+  id: number;
+  imageUrl: string;
+  displayOrder: number;
+  isPrimary: boolean;
+}
+
+export interface EquipmentImplementDto {
+  id: number;
+  name: string;
+  implementType: string;
+  specification?: string | null;
+  isIncludedInRate: boolean;
+  additionalRate: number;
+}
+
+export interface EquipmentImplementInputDto {
+  name: string;
+  implementType: string;
+  specification?: string | null;
+  isIncludedInRate: boolean;
+  additionalRate: number;
+}
+
+export interface AddEquipmentImageRequestDto {
+  imageUrl: string;
+  isPrimary?: boolean;
 }
 
 export interface Equipment {
@@ -119,6 +157,9 @@ export interface Equipment {
   specifications: Record<string, string>;
   createdAt?: string;
   updatedAt?: string;
+  rentalUnit?: RentalUnit;
+  images?: EquipmentImageDto[];
+  implements?: EquipmentImplementDto[];
 }
 
 export interface EquipmentSearchQueryDto {
@@ -132,6 +173,7 @@ export interface EquipmentSearchQueryDto {
   endDate?: string;
   availableOnly?: boolean | null;
   hasOperator?: boolean | null;
+  rentalUnit?: '' | RentalUnit;
   sort?: EquipmentSortOption;
   page?: number;
   pageSize?: number;
@@ -153,8 +195,11 @@ export interface CreateEquipmentRequestDto {
   operatorFee: number;
   deposit: number;
   image?: string | null;
+  rentalUnit?: RentalUnit;
   description: string;
   specifications?: Record<string, string> | null;
+  galleryImageUrls?: string[] | null;
+  implements?: EquipmentImplementInputDto[] | null;
 }
 
 export interface UpdateEquipmentRequestDto extends CreateEquipmentRequestDto {
@@ -215,6 +260,8 @@ export interface DateRangeDto {
   endDate: string;
   source: string;
   reason?: string | null;
+  startDateTime?: string | null;
+  endDateTime?: string | null;
 }
 
 export interface AvailabilityCheckResultDto {
@@ -251,6 +298,12 @@ export interface BookingPriceBreakdownDto {
   additionalCharges: number;
   adjustment: number;
   total: number;
+  rentalUnit?: RentalUnit;
+  durationUnits?: number;
+  ratePerUnit?: number;
+  operatorFeePerUnit?: number;
+  startDateTime?: string | null;
+  endDateTime?: string | null;
 }
 
 export interface BookingStatusHistoryDto {
@@ -265,8 +318,10 @@ export interface BookingStatusHistoryDto {
 
 export interface CreateBookingRequestDto {
   equipmentId: number;
-  startDate: string;
-  endDate: string;
+  startDate?: string;
+  endDate?: string;
+  startDateTime?: string | null;
+  endDateTime?: string | null;
   operator: boolean;
 }
 
@@ -299,6 +354,14 @@ export interface Booking {
   returnInspection?: HandoverLogDto | null;
   history?: BookingStatusHistoryDto[];
   createdAt?: string;
+  rentalUnit?: RentalUnit;
+  durationUnits?: number;
+  startDateTime?: string;
+  endDateTime?: string;
+  ratePerUnit?: number;
+  operatorFeePerUnit?: number;
+  equipmentImage?: string | null;
+  equipmentCategory?: string | null;
 }
 export interface CreateHandoverRequestDto {
   meterReading: number;
@@ -343,6 +406,10 @@ export interface PaymentRecordDto {
   notes?: string | null;
   paidAt: string;
   isMockPayment: boolean;
+  payerName?: string | null;
+  bookingBaseRent?: number;
+  bookingOperatorFee?: number;
+  bookingDeposit?: number;
 }
 export type DisputeStatus = 'Open' | 'UnderReview' | 'Resolved' | 'Dismissed';
 
@@ -377,6 +444,8 @@ export interface DisputeDto {
   resolvedByName?: string | null;
   createdAt: string;
   resolvedAt?: string | null;
+  farmerName?: string | null;
+  ownerName?: string | null;
 }
 
 export interface DashboardFilterDto {
@@ -443,4 +512,11 @@ export interface AdminDashboardDto {
   openDisputes: number;
   resolvedDisputes: number;
   districtUtilization: DistrictUtilizationDto[];
+  approvedEquipment?: number;
+  activeListings?: number;
+  rejectedEquipment?: number;
+  archivedEquipment?: number;
+  rejectedBookings?: number;
+  cancelledBookings?: number;
+  utilizationWindowDays?: number;
 }

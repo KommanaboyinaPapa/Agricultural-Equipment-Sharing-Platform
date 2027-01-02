@@ -15,6 +15,12 @@ public class EquipmentConfiguration : IEntityTypeConfiguration<Equipment>
         builder.Property(e => e.Name).IsRequired().HasMaxLength(150);
         builder.Property(e => e.District).IsRequired().HasMaxLength(100);
         builder.Property(e => e.LocationDetails).HasMaxLength(250);
+        builder.Property(e => e.RentalUnit)
+            .HasConversion<string>()
+            .IsRequired()
+            .HasMaxLength(20)
+            .HasDefaultValue(RentalUnit.Daily)
+            .HasSentinel((RentalUnit)0);
         builder.Property(e => e.DailyRate).HasPrecision(12, 2);
         builder.Property(e => e.OperatorDailyFee).HasPrecision(12, 2);
         builder.Property(e => e.SecurityDeposit).HasPrecision(12, 2);
@@ -34,6 +40,7 @@ public class EquipmentConfiguration : IEntityTypeConfiguration<Equipment>
 
         builder.HasIndex(e => e.District);
         builder.HasIndex(e => new { e.VerificationStatus, e.IsAvailable });
+        builder.HasIndex(e => e.RentalUnit);
         builder.HasIndex(e => e.OwnerId);
 
         builder.HasOne(e => e.Category)
@@ -45,5 +52,47 @@ public class EquipmentConfiguration : IEntityTypeConfiguration<Equipment>
             .WithMany(u => u.OwnedEquipment)
             .HasForeignKey(e => e.OwnerId)
             .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class EquipmentImageConfiguration : IEntityTypeConfiguration<EquipmentImage>
+{
+    public void Configure(EntityTypeBuilder<EquipmentImage> builder)
+    {
+        builder.ToTable("EquipmentImages");
+        builder.HasKey(i => i.Id);
+
+        builder.Property(i => i.ImageUrl).IsRequired().HasMaxLength(500);
+        builder.Property(i => i.DisplayOrder).HasDefaultValue(0);
+        builder.Property(i => i.IsPrimary).HasDefaultValue(false);
+
+        builder.HasIndex(i => new { i.EquipmentId, i.DisplayOrder });
+
+        builder.HasOne(i => i.Equipment)
+            .WithMany(e => e.Images)
+            .HasForeignKey(i => i.EquipmentId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class EquipmentImplementConfiguration : IEntityTypeConfiguration<EquipmentImplement>
+{
+    public void Configure(EntityTypeBuilder<EquipmentImplement> builder)
+    {
+        builder.ToTable("EquipmentImplements");
+        builder.HasKey(m => m.Id);
+
+        builder.Property(m => m.Name).IsRequired().HasMaxLength(120);
+        builder.Property(m => m.ImplementType).IsRequired().HasMaxLength(80);
+        builder.Property(m => m.Specification).HasMaxLength(300);
+        builder.Property(m => m.IsIncludedInRate).HasDefaultValue(true);
+        builder.Property(m => m.AdditionalRate).HasPrecision(12, 2).HasDefaultValue(0m);
+
+        builder.HasIndex(m => m.EquipmentId);
+
+        builder.HasOne(m => m.Equipment)
+            .WithMany(e => e.Implements)
+            .HasForeignKey(m => m.EquipmentId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

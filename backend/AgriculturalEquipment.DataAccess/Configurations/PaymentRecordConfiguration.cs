@@ -21,7 +21,11 @@ public class PaymentRecordConfiguration : IEntityTypeConfiguration<PaymentRecord
         builder.Property(p => p.PaidAt).IsRequired();
 
         builder.HasIndex(p => p.TransactionReference).IsUnique();
-        builder.HasIndex(p => new { p.BookingId, p.IsPrimaryBookingPayment }).IsUnique();
+        // SQL Server treats NULL values as equal in standard unique indexes; filter so multiple non-primary
+        // (failed/refund/settlement) payment records remain allowed per booking.
+        builder.HasIndex(p => new { p.BookingId, p.IsPrimaryBookingPayment })
+            .IsUnique()
+            .HasFilter("[IsPrimaryBookingPayment] IS NOT NULL");
         builder.HasIndex(p => p.PayerUserId);
 
         builder.HasOne(p => p.Booking)

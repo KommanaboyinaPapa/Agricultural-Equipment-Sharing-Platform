@@ -98,4 +98,116 @@ describe('Home', () => {
     component.search();
     expect(navSpy).toHaveBeenCalledWith(['/equipment'], { queryParams: { district: 'Markapuram' } });
   });
+
+  it('formats category count grammar, fixes missing/mismatched card images, and cleans unwanted suffixes on homepage cards', async () => {
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/categories?activeOnly=true`).flush({
+      success: true,
+      message: 'ok',
+      data: [
+        { id: 1, name: 'Irrigation Pumps', icon: 'bi-droplet', description: null, isActive: true, count: 1 },
+        { id: 2, name: 'Rotavators', icon: 'bi-disc', description: null, isActive: true, count: 0 },
+        { id: 3, name: 'Harvesters', icon: 'bi-grid-3x3', description: null, isActive: true, count: 2 }
+      ]
+    });
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/equipment?sort=rating&page=1&pageSize=3`).flush({
+      success: true,
+      message: 'ok',
+      data: {
+        items: [
+          {
+            id: 64,
+            name: 'Kirloskar 8HP Diesel Irrigation Pump',
+            categoryId: 7,
+            category: 'Irrigation Pumps',
+            district: 'YSR Kadapa',
+            ownerId: 2,
+            ownerName: 'Ramesh',
+            ownerPhone: null,
+            baseRent: 900,
+            operatorFee: 100,
+            deposit: 1500,
+            rating: 0,
+            reviews: 0,
+            available: true,
+            status: 'Approved',
+            image: null,
+            rentalUnit: 'Daily',
+            description: 'Diesel water pump',
+            specifications: {}
+          },
+          {
+            id: 45,
+            name: 'Solis 5015 E 1798380273387-2-0-9qyfg',
+            categoryId: 2,
+            category: 'Harvesters',
+            district: 'Markapuram',
+            ownerId: 3,
+            ownerName: 'Suresh',
+            ownerPhone: null,
+            baseRent: 2400,
+            operatorFee: 500,
+            deposit: 7500,
+            rating: 0,
+            reviews: 0,
+            available: true,
+            status: 'Approved',
+            image: '/images/tractor.svg',
+            rentalUnit: 'Daily',
+            description: 'Reliable machine',
+            specifications: {}
+          },
+          {
+            id: 54,
+            name: 'John Deere 5050D 4WD Tractor #54',
+            categoryId: 1,
+            category: 'Tractors',
+            district: 'Guntur',
+            ownerId: 4,
+            ownerName: 'Vikram',
+            ownerPhone: null,
+            baseRent: 2200,
+            operatorFee: 500,
+            deposit: 6000,
+            rating: 4.9,
+            reviews: 3,
+            available: true,
+            status: 'Approved',
+            image: '/images/tractor.svg',
+            rentalUnit: 'Daily',
+            description: '50 HP 4WD',
+            specifications: {}
+          }
+        ],
+        totalCount: 3,
+        page: 1,
+        pageSize: 3,
+        totalPages: 1
+      }
+    });
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const text = el.textContent ?? '';
+    expect(text).toContain('1 listing');
+    expect(text).not.toContain('1 listings');
+    expect(text).toContain('0 listings');
+    expect(text).toContain('2 listings');
+
+    expect(text).toContain('Kirloskar 8HP Diesel Irrigation Pump');
+    expect(text).toContain('Solis 5015 E');
+    expect(text).not.toContain('1798380273387-2-0-9qyfg');
+    expect(text).toContain('John Deere 5050D 4WD Tractor');
+    expect(text).not.toContain('#54');
+
+    const cardImgs = Array.from(el.querySelectorAll('.equipment-card img.eq-card-img')) as HTMLImageElement[];
+    expect(cardImgs.length).toBe(3);
+    expect(cardImgs[0].getAttribute('src')).toBe('/images/photos/irrigation-pump.jpg');
+    expect(cardImgs[1].getAttribute('src')).toBe('/images/photos/combine-harvester.jpg');
+    expect(cardImgs[2].getAttribute('src')).toBe('/images/photos/tractor-tillage.jpg');
+  });
 });

@@ -1,4 +1,5 @@
 using AgriculturalEquipment.DataAccess.Data;
+using AgriculturalEquipment.Domain.Common;
 using AgriculturalEquipment.Domain.Entities;
 using AgriculturalEquipment.Domain.Enums;
 using AgriculturalEquipment.Domain.Interfaces;
@@ -19,17 +20,20 @@ public class BookingRepository : Repository<Booking>, IBookingRepository
             .Include(b => b.StatusHistories).ThenInclude(h => h.ChangedByUser)
             .Include(b => b.PaymentRecords)
             .Include(b => b.Review)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<Booking>> GetByFarmerIdAsync(int farmerId, CancellationToken cancellationToken = default)
         => await Context.Bookings
             .AsNoTracking()
             .Include(b => b.Equipment).ThenInclude(e => e.Owner)
+            .Include(b => b.Equipment).ThenInclude(e => e.Category)
             .Include(b => b.Farmer)
             .Include(b => b.HandoverLogs)
             .Include(b => b.StatusHistories)
             .Include(b => b.PaymentRecords)
             .Include(b => b.Review)
+            .AsSplitQuery()
             .Where(b => b.FarmerId == farmerId)
             .OrderByDescending(b => b.CreatedAt)
             .ToListAsync(cancellationToken);
@@ -39,10 +43,12 @@ public class BookingRepository : Repository<Booking>, IBookingRepository
         var query = Context.Bookings
             .AsNoTracking()
             .Include(b => b.Equipment).ThenInclude(e => e.Owner)
+            .Include(b => b.Equipment).ThenInclude(e => e.Category)
             .Include(b => b.Farmer)
             .Include(b => b.HandoverLogs)
             .Include(b => b.StatusHistories)
             .Include(b => b.PaymentRecords)
+            .AsSplitQuery()
             .Where(b => b.Equipment.OwnerId == ownerId);
 
         if (fromDate.HasValue)
@@ -63,6 +69,7 @@ public class BookingRepository : Repository<Booking>, IBookingRepository
         var query = Context.Bookings
             .AsNoTracking()
             .Include(b => b.Equipment).ThenInclude(e => e.Owner)
+            .Include(b => b.Equipment).ThenInclude(e => e.Category)
             .Include(b => b.Farmer)
             .Include(b => b.PaymentRecords)
             .AsQueryable();
@@ -86,26 +93,95 @@ public class BookingRepository : Repository<Booking>, IBookingRepository
         return await query.OrderByDescending(b => b.CreatedAt).ToListAsync(cancellationToken);
     }
 
-    public Task<bool> HasActiveBookingOverlapAsync(int equipmentId, DateOnly startDate, DateOnly endDate, int? excludeBookingId = null, CancellationToken cancellationToken = default)
+    public async Task<(IReadOnlyList<Booking> Items, int TotalCount)> GetPagedForAdminAsync(
+        BookingStatus? status,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
     {
-        return Context.Bookings.AnyAsync(b =>
-            b.EquipmentId == equipmentId &&
-            (!excludeBookingId.HasValue || b.Id != excludeBookingId.Value) &&
-            (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Approved || b.Status == BookingStatus.InUse) &&
-            b.StartDate <= endDate &&
-            b.EndDate >= startDate,
+        var query = Context.Bookings
+            .AsNoTracking()
+            .Include(b => b.Equipment).ThenInclude(e => e.Owner)
+            .Include(b => b.Equipment).ThenInclude(e => e.Category)
+            .Include(b => b.Farmer)
+            .Include(b => b.PaymentRecords)
+            .AsSplitQuery()
+            .AsQueryable();
+
+        if (status.HasValue)
+        {
+            query = query.Where(b => b.Status == status.Value);
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var normalizedPage = Math.Max(1, page);
+        var normalizedSize = Math.Clamp(pageSize, 1, 100);
+        var items = await query
+            .OrderByDescending(b => b.CreatedAt)
+            .ThenByDescending(b => b.Id)
+            .Skip((normalizedPage - 1) * normalizedSize)
+            .Take(normalizedSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, total);
+    }
+
+    public Task<bool> HasActiveBookingOverlapAsync(int equipmentId, DateOnly startDate, DateOnly endDate, int? excludeBookingId = null, CancellationToken cancellationToken = default)
+        => HasActiveBookingOverlapAsync(
+            equipmentId,
+            BookingOverlapRules.GetDailyStartDateTime(startDate),
+            BookingOverlapRules.GetDailyEndDateTime(endDate),
+            excludeBookingId,
             cancellationToken);
+
+    public Task<bool> HasActiveBookingOverlapAsync(int equipmentId, DateTime startDateTime, DateTime endDateTime, int? excludeBookingId = null, CancellationToken cancellationToken = default)
+    {
+        return Context.Bookings
+            .Where(b => b.EquipmentId == equipmentId && (!excludeBookingId.HasValue || b.Id != excludeBookingId.Value))
+            .AnyAsync(BookingOverlapRules.OverlappingBookingPredicate(startDateTime, endDateTime, includePending: true), cancellationToken);
     }
 
     public Task<bool> HasApprovedOrInUseOverlapAsync(int equipmentId, DateOnly startDate, DateOnly endDate, int? excludeBookingId = null, CancellationToken cancellationToken = default)
-    {
-        return Context.Bookings.AnyAsync(b =>
-            b.EquipmentId == equipmentId &&
-            (!excludeBookingId.HasValue || b.Id != excludeBookingId.Value) &&
-            (b.Status == BookingStatus.Approved || b.Status == BookingStatus.InUse) &&
-            b.StartDate <= endDate &&
-            b.EndDate >= startDate,
+        => HasApprovedOrInUseOverlapAsync(
+            equipmentId,
+            BookingOverlapRules.GetDailyStartDateTime(startDate),
+            BookingOverlapRules.GetDailyEndDateTime(endDate),
+            excludeBookingId,
             cancellationToken);
+
+    public Task<bool> HasApprovedOrInUseOverlapAsync(int equipmentId, DateTime startDateTime, DateTime endDateTime, int? excludeBookingId = null, CancellationToken cancellationToken = default)
+    {
+        return Context.Bookings
+            .Where(b => b.EquipmentId == equipmentId && (!excludeBookingId.HasValue || b.Id != excludeBookingId.Value))
+            .AnyAsync(BookingOverlapRules.OverlappingBookingPredicate(startDateTime, endDateTime, includePending: false), cancellationToken);
+    }
+
+    public Task<IReadOnlyList<Booking>> GetOverlappingForAvailabilityAsync(
+        int equipmentId,
+        DateOnly startDate,
+        DateOnly endDate,
+        bool includePending = true,
+        CancellationToken cancellationToken = default)
+        => GetOverlappingForAvailabilityAsync(
+            equipmentId,
+            BookingOverlapRules.GetDailyStartDateTime(startDate),
+            BookingOverlapRules.GetDailyEndDateTime(endDate),
+            includePending,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<Booking>> GetOverlappingForAvailabilityAsync(
+        int equipmentId,
+        DateTime startDateTime,
+        DateTime endDateTime,
+        bool includePending = true,
+        CancellationToken cancellationToken = default)
+    {
+        return await Context.Bookings
+            .AsNoTracking()
+            .Where(b => b.EquipmentId == equipmentId)
+            .Where(BookingOverlapRules.OverlappingBookingPredicate(startDateTime, endDateTime, includePending))
+            .OrderBy(b => b.StartDateTime)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task AddStatusHistoryAsync(BookingStatusHistory history, CancellationToken cancellationToken = default)
@@ -138,6 +214,7 @@ public class PaymentRecordRepository : Repository<PaymentRecord>, IPaymentRecord
         => await Context.PaymentRecords
             .AsNoTracking()
             .Include(p => p.Booking).ThenInclude(b => b.Equipment)
+            .Include(p => p.PayerUser)
             .Where(p => p.BookingId == bookingId)
             .OrderByDescending(p => p.PaidAt)
             .ToListAsync(cancellationToken);
@@ -146,6 +223,7 @@ public class PaymentRecordRepository : Repository<PaymentRecord>, IPaymentRecord
         => await Context.PaymentRecords
             .AsNoTracking()
             .Include(p => p.Booking).ThenInclude(b => b.Equipment)
+            .Include(p => p.PayerUser)
             .Where(p => p.Booking.FarmerId == userId || p.Booking.Equipment.OwnerId == userId)
             .OrderByDescending(p => p.PaidAt)
             .ToListAsync(cancellationToken);
@@ -177,6 +255,36 @@ public class PaymentRecordRepository : Repository<PaymentRecord>, IPaymentRecord
         }
 
         return await query.OrderByDescending(p => p.PaidAt).ToListAsync(cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<PaymentRecord> Items, int TotalCount)> GetPagedForAdminAsync(
+        PaymentType? paymentType,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var query = Context.PaymentRecords
+            .AsNoTracking()
+            .Include(p => p.Booking).ThenInclude(b => b.Equipment)
+            .Include(p => p.PayerUser)
+            .AsQueryable();
+
+        if (paymentType.HasValue)
+        {
+            query = query.Where(p => p.PaymentType == paymentType.Value);
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var normalizedPage = Math.Max(1, page);
+        var normalizedSize = Math.Clamp(pageSize, 1, 100);
+        var items = await query
+            .OrderByDescending(p => p.PaidAt)
+            .ThenByDescending(p => p.Id)
+            .Skip((normalizedPage - 1) * normalizedSize)
+            .Take(normalizedSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, total);
     }
 
     public Task<bool> HasPaidPrimaryPaymentAsync(int bookingId, CancellationToken cancellationToken = default)
@@ -236,7 +344,8 @@ public class DisputeRepository : Repository<Dispute>, IDisputeRepository
 
     public Task<Dispute?> GetWithDetailsByIdAsync(int id, CancellationToken cancellationToken = default)
         => Context.Disputes
-            .Include(d => d.Booking).ThenInclude(b => b.Equipment)
+            .Include(d => d.Booking).ThenInclude(b => b.Equipment).ThenInclude(e => e.Owner)
+            .Include(d => d.Booking).ThenInclude(b => b.Farmer)
             .Include(d => d.RaisedByUser)
             .Include(d => d.ResolvedByUser)
             .FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
@@ -244,7 +353,8 @@ public class DisputeRepository : Repository<Dispute>, IDisputeRepository
     public async Task<IReadOnlyList<Dispute>> GetByUserIdAsync(int userId, CancellationToken cancellationToken = default)
         => await Context.Disputes
             .AsNoTracking()
-            .Include(d => d.Booking).ThenInclude(b => b.Equipment)
+            .Include(d => d.Booking).ThenInclude(b => b.Equipment).ThenInclude(e => e.Owner)
+            .Include(d => d.Booking).ThenInclude(b => b.Farmer)
             .Include(d => d.RaisedByUser)
             .Include(d => d.ResolvedByUser)
             .Where(d => d.RaisedByUserId == userId || d.Booking.Equipment.OwnerId == userId)
@@ -255,7 +365,8 @@ public class DisputeRepository : Repository<Dispute>, IDisputeRepository
     {
         var query = Context.Disputes
             .AsNoTracking()
-            .Include(d => d.Booking).ThenInclude(b => b.Equipment)
+            .Include(d => d.Booking).ThenInclude(b => b.Equipment).ThenInclude(e => e.Owner)
+            .Include(d => d.Booking).ThenInclude(b => b.Farmer)
             .Include(d => d.RaisedByUser)
             .Include(d => d.ResolvedByUser)
             .AsQueryable();

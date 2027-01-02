@@ -58,4 +58,6 @@ public record DisputeDto(
     int? ResolvedByUserId,
     string? ResolvedByName,
     DateTime CreatedAt,
-    DateTime? ResolvedAt);
+    DateTime? ResolvedAt,
+    string? FarmerName = null,
+    string? OwnerName = null);

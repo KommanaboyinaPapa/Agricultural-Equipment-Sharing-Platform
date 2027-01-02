@@ -9,9 +9,15 @@ import {
   Booking,
   BookingPriceBreakdownDto,
   Equipment,
+  EquipmentImageDto,
   EquipmentReviewDto
 } from '../../models/platform.models';
 import { extractHttpErrorMessage, resolveAssetUrl } from '../../services/api-utils';
+import {
+  applyEquipmentImageFallback,
+  resolveCategoryIconClass,
+  resolveEquipmentDisplayImage
+} from '../../shared/media-utils';
 import { AuthService } from '../../services/auth.service';
 import { AvailabilityService } from '../../services/availability.service';
 import { BookingService } from '../../services/booking.service';
@@ -20,7 +26,8 @@ import { EquipmentService } from '../../services/equipment.service';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
-  templateUrl: './equipment-detail.html'
+  templateUrl: './equipment-detail.html',
+  styleUrl: './equipment-detail.css'
 })
 export class EquipmentDetail implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
@@ -41,16 +48,56 @@ export class EquipmentDetail implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly loadError = signal('');
   readonly resolveImage = resolveAssetUrl;
+  readonly resolveDisplayPhoto = resolveEquipmentDisplayImage;
+  readonly resolveCategoryIcon = resolveCategoryIconClass;
   readonly imageFailed = signal(false);
+  readonly activeImageUrl = signal<string | null>(null);
   readonly checkingAvailability = signal(false);
   readonly submittingBooking = signal(false);
   readonly message = signal('');
   readonly isSuccessMessage = signal(false);
 
   days = 1;
+  hours = 1;
   operator = false;
   startDate = '';
   endDate = '';
+  startDateTime = '';
+  endDateTime = '';
+
+  isHourly(): boolean {
+    return this.item()?.rentalUnit === 'Hourly';
+  }
+
+  galleryImages(): EquipmentImageDto[] {
+    const current = this.item();
+    if (!current) return [];
+    if (current.images && current.images.length > 0) {
+      return current.images;
+    }
+    return current.image ? [{ id: 0, imageUrl: current.image, displayOrder: 0, isPrimary: true }] : [];
+  }
+
+  displayedImageUrl(): string | null {
+    return this.activeImageUrl() ?? this.item()?.image ?? null;
+  }
+
+  selectGalleryImage(url: string): void {
+    this.activeImageUrl.set(url);
+    this.imageFailed.set(false);
+  }
+
+  onDetailImageError(event: Event): void {
+    const current = this.item();
+    applyEquipmentImageFallback(event, current?.category, current?.name, () => {
+      this.imageFailed.set(true);
+    });
+  }
+
+  onThumbImageError(event: Event): void {
+    const current = this.item();
+    applyEquipmentImageFallback(event, current?.category, current?.name);
+  }
 
   ngOnInit(): void {
     this.subs.add(
@@ -94,6 +141,9 @@ export class EquipmentDetail implements OnInit, OnDestroy {
       .subscribe({
         next: ({ equipment, reviews, blocks }) => {
           this.item.set(equipment);
+          const gallery = equipment.images ?? [];
+          const initialUrl = gallery.find(i => i.isPrimary)?.imageUrl ?? equipment.image ?? gallery[0]?.imageUrl ?? null;
+          this.activeImageUrl.set(initialUrl);
           this.reviews.set(reviews);
           this.availabilityBlocks.set(blocks);
         },
@@ -110,6 +160,44 @@ export class EquipmentDetail implements OnInit, OnDestroy {
     this.createdBooking.set(null);
     this.message.set('');
     this.isSuccessMessage.set(false);
+
+    if (this.isHourly()) {
+      if (!this.startDateTime || !this.endDateTime) {
+        this.hours = 1;
+        this.availabilityCheck.set(null);
+        this.breakdown.set(null);
+        return;
+      }
+
+      const startMs = Date.parse(this.startDateTime);
+      const endMs = Date.parse(this.endDateTime);
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+        this.hours = 1;
+        this.availabilityCheck.set({
+          isAvailable: false,
+          reason: 'End date/time must be after the start date/time.',
+          blockedRanges: []
+        });
+        this.breakdown.set(null);
+        return;
+      }
+
+      const computedHours = Math.round(((endMs - startMs) / 3600000) * 100) / 100;
+      if (computedHours < 1) {
+        this.hours = computedHours;
+        this.availabilityCheck.set({
+          isAvailable: false,
+          reason: 'Minimum hourly rental duration is 1 hour.',
+          blockedRanges: []
+        });
+        this.breakdown.set(null);
+        return;
+      }
+
+      this.hours = computedHours;
+      this.runAvailabilityAndPriceCheck();
+      return;
+    }
 
     if (!this.startDate || !this.endDate) {
       this.days = 1;
@@ -139,6 +227,12 @@ export class EquipmentDetail implements OnInit, OnDestroy {
   }
 
   onOperatorChange(): void {
+    if (this.isHourly()) {
+      if (this.startDateTime && this.endDateTime && this.hours >= 1) {
+        this.runAvailabilityAndPriceCheck();
+      }
+      return;
+    }
     if (this.startDate && this.endDate && this.endDate >= this.startDate) {
       this.runAvailabilityAndPriceCheck();
     }
@@ -146,7 +240,53 @@ export class EquipmentDetail implements OnInit, OnDestroy {
 
   runAvailabilityAndPriceCheck(): void {
     const current = this.item();
-    if (!current || !this.startDate || !this.endDate) {
+    if (!current) return;
+
+    if (this.isHourly()) {
+      if (!this.startDateTime || !this.endDateTime) return;
+      const startMs = Date.parse(this.startDateTime);
+      const endMs = Date.parse(this.endDateTime);
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+        this.availabilityCheck.set({
+          isAvailable: false,
+          reason: 'End date/time must be after the start date/time.',
+          blockedRanges: []
+        });
+        return;
+      }
+
+      const computedHours = Math.round(((endMs - startMs) / 3600000) * 100) / 100;
+      if (computedHours < 1) {
+        this.availabilityCheck.set({
+          isAvailable: false,
+          reason: 'Minimum hourly rental duration is 1 hour.',
+          blockedRanges: []
+        });
+        return;
+      }
+
+      this.checkingAvailability.set(true);
+      forkJoin({
+        availability: this.availabilityService.checkAvailability(current.id, undefined, undefined, this.startDateTime, this.endDateTime),
+        breakdown: this.bookingService.getPriceBreakdown(current.id, undefined, undefined, this.operator, this.startDateTime, this.endDateTime)
+      })
+        .pipe(finalize(() => this.checkingAvailability.set(false)))
+        .subscribe({
+          next: ({ availability, breakdown }) => {
+            this.availabilityCheck.set(availability);
+            this.breakdown.set(breakdown);
+            this.hours = breakdown.durationUnits ?? this.hours;
+          },
+          error: err => {
+            this.availabilityCheck.set(null);
+            this.message.set(extractHttpErrorMessage(err, 'Unable to verify availability for selected hours.'));
+            this.isSuccessMessage.set(false);
+          }
+        });
+      return;
+    }
+
+    if (!this.startDate || !this.endDate) {
       return;
     }
     if (this.endDate < this.startDate) {
@@ -179,11 +319,13 @@ export class EquipmentDetail implements OnInit, OnDestroy {
   }
 
   get base(): number {
-    return this.breakdown()?.baseRent ?? (this.item()?.baseRent || 0) * this.days;
+    const units = this.isHourly() ? this.hours : this.days;
+    return this.breakdown()?.baseRent ?? Math.round((this.item()?.baseRent || 0) * units * 100) / 100;
   }
 
   get operatorFee(): number {
-    return this.breakdown()?.operatorFee ?? (this.operator ? (this.item()?.operatorFee || 0) * this.days : 0);
+    const units = this.isHourly() ? this.hours : this.days;
+    return this.breakdown()?.operatorFee ?? (this.operator ? Math.round((this.item()?.operatorFee || 0) * units * 100) / 100 : 0);
   }
 
   get total(): number {
@@ -209,15 +351,36 @@ export class EquipmentDetail implements OnInit, OnDestroy {
       this.isSuccessMessage.set(false);
       return;
     }
-    if (!this.startDate || !this.endDate) {
-      this.message.set('Start and end dates are required.');
-      this.isSuccessMessage.set(false);
-      return;
-    }
-    if (this.endDate < this.startDate) {
-      this.message.set('End date must be on or after the start date.');
-      this.isSuccessMessage.set(false);
-      return;
+
+    if (this.isHourly()) {
+      if (!this.startDateTime || !this.endDateTime) {
+        this.message.set('Start and end date/time are required.');
+        this.isSuccessMessage.set(false);
+        return;
+      }
+      const startMs = Date.parse(this.startDateTime);
+      const endMs = Date.parse(this.endDateTime);
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+        this.message.set('End date/time must be after the start date/time.');
+        this.isSuccessMessage.set(false);
+        return;
+      }
+      if ((endMs - startMs) / 3600000 < 1) {
+        this.message.set('Minimum hourly rental duration is 1 hour.');
+        this.isSuccessMessage.set(false);
+        return;
+      }
+    } else {
+      if (!this.startDate || !this.endDate) {
+        this.message.set('Start and end dates are required.');
+        this.isSuccessMessage.set(false);
+        return;
+      }
+      if (this.endDate < this.startDate) {
+        this.message.set('End date must be on or after the start date.');
+        this.isSuccessMessage.set(false);
+        return;
+      }
     }
 
     this.message.set('');
@@ -225,12 +388,21 @@ export class EquipmentDetail implements OnInit, OnDestroy {
     this.createdBooking.set(null);
     this.submittingBooking.set(true);
 
-    this.bookingService.createBooking({
-      equipmentId: current.id,
-      startDate: this.startDate,
-      endDate: this.endDate,
-      operator: this.operator
-    })
+    const payload = this.isHourly()
+      ? {
+          equipmentId: current.id,
+          startDateTime: this.startDateTime,
+          endDateTime: this.endDateTime,
+          operator: this.operator
+        }
+      : {
+          equipmentId: current.id,
+          startDate: this.startDate,
+          endDate: this.endDate,
+          operator: this.operator
+        };
+
+    this.bookingService.createBooking(payload)
       .pipe(finalize(() => this.submittingBooking.set(false)))
       .subscribe({
         next: booking => {

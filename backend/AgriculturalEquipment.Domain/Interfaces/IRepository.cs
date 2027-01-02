@@ -33,4 +33,7 @@ public interface IUnitOfWork
     Task<ITransactionScope> BeginTransactionAsync(
         IsolationLevel isolationLevel = IsolationLevel.Serializable,
         CancellationToken cancellationToken = default);
+    Task<TResult> ExecuteSerializableAsync<TResult>(
+        Func<CancellationToken, Task<TResult>> operation,
+        CancellationToken cancellationToken = default);
 }

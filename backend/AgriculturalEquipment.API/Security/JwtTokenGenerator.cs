@@ -52,6 +52,11 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
             claims.Add(new Claim("district", user.District.Trim()));
         }
 
+        if (!string.IsNullOrWhiteSpace(user.Village))
+        {
+            claims.Add(new Claim("village", user.Village.Trim()));
+        }
+
         var credentials = new SigningCredentials(new SymmetricSecurityKey(_signingKeyBytes), SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(
             issuer: _options.Issuer,

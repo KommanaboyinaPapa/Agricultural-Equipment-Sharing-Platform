@@ -30,53 +30,52 @@ public class ReviewService : IReviewService
             throw new ValidationException("Review comment is required.");
         }
 
-        await using var tx = await _unitOfWork.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-
-        var booking = await _unitOfWork.Bookings.GetWithDetailsByIdAsync(request.BookingId, cancellationToken)
-            ?? throw new NotFoundException("Booking not found.");
-
-        if (booking.FarmerId != farmerId)
+        return await _unitOfWork.ExecuteSerializableAsync(async ct =>
         {
-            throw new ForbiddenException("You can only review your own completed bookings.");
-        }
+            var booking = await _unitOfWork.Bookings.GetWithDetailsByIdAsync(request.BookingId, ct)
+                ?? throw new NotFoundException("Booking not found.");
 
-        if (booking.Status != BookingStatus.Completed)
-        {
-            throw new ConflictException("Only completed bookings are eligible for review.");
-        }
+            if (booking.FarmerId != farmerId)
+            {
+                throw new ForbiddenException("You can only review your own completed bookings.");
+            }
 
-        if (await _unitOfWork.Reviews.ExistsForBookingAsync(booking.Id, cancellationToken))
-        {
-            throw new ConflictException("A review has already been submitted for this booking.");
-        }
+            if (booking.Status != BookingStatus.Completed)
+            {
+                throw new ConflictException("Only completed bookings are eligible for review.");
+            }
 
-        var review = new Review
-        {
-            BookingId = booking.Id,
-            EquipmentId = booking.EquipmentId,
-            FarmerId = farmerId,
-            Rating = request.Rating,
-            Comment = request.Comment.Trim()
-        };
+            if (await _unitOfWork.Reviews.ExistsForBookingAsync(booking.Id, ct))
+            {
+                throw new ConflictException("A review has already been submitted for this booking.");
+            }
 
-        await _unitOfWork.Reviews.AddAsync(review, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+            var review = new Review
+            {
+                BookingId = booking.Id,
+                EquipmentId = booking.EquipmentId,
+                FarmerId = farmerId,
+                Rating = request.Rating,
+                Comment = request.Comment.Trim()
+            };
 
-        var (average, count) = await _unitOfWork.Reviews.GetEquipmentRatingStatsAsync(booking.EquipmentId, cancellationToken);
-        var equipment = await _unitOfWork.Equipment.GetByIdAsync(booking.EquipmentId, cancellationToken);
-        if (equipment is not null)
-        {
-            equipment.AverageRating = average;
-            equipment.ReviewCount = count;
-            _unitOfWork.Equipment.Update(equipment);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-        }
+            await _unitOfWork.Reviews.AddAsync(review, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
 
-        await tx.CommitAsync(cancellationToken);
+            var (average, count) = await _unitOfWork.Reviews.GetEquipmentRatingStatsAsync(booking.EquipmentId, ct);
+            var equipment = await _unitOfWork.Equipment.GetByIdAsync(booking.EquipmentId, ct);
+            if (equipment is not null)
+            {
+                equipment.AverageRating = average;
+                equipment.ReviewCount = count;
+                _unitOfWork.Equipment.Update(equipment);
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
 
-        review.Equipment = booking.Equipment;
-        review.Farmer = booking.Farmer;
-        return DtoMapper.ToReviewDto(review);
+            review.Equipment = booking.Equipment;
+            review.Farmer = booking.Farmer;
+            return DtoMapper.ToReviewDto(review);
+        }, cancellationToken);
     }
 
     public async Task<IReadOnlyList<ReviewDto>> GetEquipmentReviewsAsync(int equipmentId, CancellationToken cancellationToken = default)
@@ -206,7 +205,7 @@ public class DisputeService : IDisputeService
         foreach (var url in urls.Where(u => !string.IsNullOrWhiteSpace(u)))
         {
             var trimmed = url.Trim();
-            var isRelative = trimmed.StartsWith('/');
+            var isRelative = trimmed.StartsWith('/') && !trimmed.StartsWith("//") && !trimmed.StartsWith("/\\");
             var isHttp = Uri.TryCreate(trimmed, UriKind.Absolute, out var parsed) &&
                          (parsed.Scheme == Uri.UriSchemeHttp || parsed.Scheme == Uri.UriSchemeHttps);
             if (!isRelative && !isHttp)

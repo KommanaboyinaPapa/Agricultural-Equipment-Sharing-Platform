@@ -127,15 +127,98 @@ describe('Catalog component (search, filters, sorting, pagination)', () => {
     expect(component.page).toBe(2);
 
     // Clear filters restores All districts
+    component.rentalUnit = 'Hourly';
+    component.onFilterChange();
+    await vi.advanceTimersByTimeAsync(200);
+    const hourlyReq = httpMock.expectOne(r => r.url === `${environment.apiBaseUrl}/api/equipment`);
+    expect(hourlyReq.request.params.get('rentalUnit')).toBe('Hourly');
+    hourlyReq.flush({ success: true, message: 'ok', data: { items: [], totalCount: 0, page: 1, pageSize: 6, totalPages: 1 } });
+
     component.clearFilters();
     await vi.advanceTimersByTimeAsync(200);
     const resetReq = httpMock.expectOne(r => r.url === `${environment.apiBaseUrl}/api/equipment`);
     expect(resetReq.request.params.get('district')).toBeNull();
+    expect(resetReq.request.params.has('rentalUnit')).toBe(false);
     expect(component.district).toBe('');
+    expect(component.rentalUnit).toBe('');
     resetReq.flush({
       success: true,
       message: 'ok',
       data: { items: [], totalCount: 0, page: 1, pageSize: 6, totalPages: 1 }
     });
+  });
+
+  it('strips generated numeric/E2E suffixes from visible catalog titles while preserving internal equipment IDs in links', async () => {
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/categories?activeOnly=true`).flush({
+      success: true,
+      message: 'ok',
+      data: [{ id: 1, name: 'Tractors', icon: 'bi-truck', description: null, isActive: true, count: 2 }]
+    });
+
+    await vi.advanceTimersByTimeAsync(200);
+    httpMock.expectOne(r => r.url === `${environment.apiBaseUrl}/api/equipment`).flush({
+      success: true,
+      message: 'ok',
+      data: {
+        items: [
+          {
+            id: 44,
+            name: 'Swaraj Phase3 Tractor 1798380273278-3-0-vshnh',
+            categoryId: 2,
+            category: 'Harvesters',
+            district: 'Polavaram',
+            ownerId: 2,
+            ownerName: 'Owner A',
+            baseRent: 2000,
+            operatorFee: 400,
+            deposit: 5000,
+            rating: 0,
+            reviews: 0,
+            available: true,
+            status: 'Approved',
+            image: '/images/photos/tractor-utility.jpg',
+            rentalUnit: 'Daily',
+            description: 'Tractor',
+            specifications: {}
+          },
+          {
+            id: 45,
+            name: 'Solis 5015 E 1798380273387-2-0-9qyfg',
+            categoryId: 2,
+            category: 'Harvesters',
+            district: 'Markapuram',
+            ownerId: 2,
+            ownerName: 'Owner B',
+            baseRent: 2400,
+            operatorFee: 400,
+            deposit: 5000,
+            rating: 0,
+            reviews: 0,
+            available: true,
+            status: 'Approved',
+            image: '/images/photos/tractor-utility.jpg',
+            rentalUnit: 'Daily',
+            description: 'Tractor',
+            specifications: {}
+          }
+        ],
+        totalCount: 2,
+        page: 1,
+        pageSize: 6,
+        totalPages: 1
+      }
+    });
+
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent ?? '';
+    expect(text).toContain('Swaraj Phase3 Tractor');
+    expect(text).toContain('Solis 5015 E');
+    expect(text).not.toContain('1798380273278-3-0-vshnh');
+    expect(text).not.toContain('1798380273387-2-0-9qyfg');
+
+    const links = Array.from(fixture.nativeElement.querySelectorAll('a[href^="/equipment/"]')) as HTMLAnchorElement[];
+    expect(links.map(a => a.getAttribute('href'))).toEqual(['/equipment/44', '/equipment/45']);
   });
 });

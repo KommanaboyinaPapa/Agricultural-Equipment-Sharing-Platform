@@ -205,9 +205,10 @@ public class EndToEndApiTests : IClassFixture<CustomWebApplicationFactory>
             Condition = "Good",
             LateFee = 300m
         })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/bookings/{booking.Id}/complete", null)).StatusCode);
+        // FR-15: Manual completion before final payment settlement must fail
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsync($"/api/bookings/{booking.Id}/complete", null)).StatusCode);
 
-        // 8. Farmer 1 pays & blocks duplicate payment, submits review & dispute
+        // 8. Farmer 1 pays & blocks duplicate payment, Owner settles deposit (auto-completes booking), Farmer submits review & dispute
         SetBearer(farmer1Auth.Token);
         var payResp = await _client.PostAsJsonAsync("/api/payments/mock", new InitiatePaymentRequestDto
         {
@@ -222,6 +223,19 @@ public class EndToEndApiTests : IClassFixture<CustomWebApplicationFactory>
             Method = "UPI"
         });
         Assert.Equal(HttpStatusCode.Conflict, dupPayResp.StatusCode);
+
+        SetBearer(owner1Auth.Token);
+        var settleResp = await _client.PostAsJsonAsync("/api/payments/deposit-settlement", new DepositSettlementRequestDto
+        {
+            BookingId = booking.Id
+        });
+        Assert.Equal(HttpStatusCode.Created, settleResp.StatusCode);
+
+        // Idempotent manual complete returns OK after auto-completion without duplicating history
+        var completeResp = await _client.PostAsync($"/api/bookings/{booking.Id}/complete", null);
+        Assert.Equal(HttpStatusCode.OK, completeResp.StatusCode);
+
+        SetBearer(farmer1Auth.Token);
 
         var revResp = await _client.PostAsJsonAsync("/api/reviews", new CreateReviewRequestDto
         {

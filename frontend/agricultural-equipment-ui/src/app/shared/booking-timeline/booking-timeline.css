@@ -8,8 +8,8 @@
 .timeline:before {
   content: '';
   position: absolute;
-  left: 8%;
-  right: 8%;
+  left: 9%;
+  right: 9%;
   top: 13px;
   height: 2px;
   background: var(--agri-border);
@@ -31,8 +31,9 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #ffffff;
-  border: 2px solid #b8c4bc;
+  background: var(--agri-surface);
+  border: 2px solid var(--agri-border-strong);
+  font-size: 0.78rem;
 }
 
 .done .timeline-dot,
@@ -43,7 +44,7 @@
 }
 
 .current .timeline-dot {
-  box-shadow: 0 0 0 3px rgba(229, 181, 74, 0.35);
+  box-shadow: 0 0 0 3px rgba(229, 181, 74, 0.45);
 }
 
 .current small,
@@ -53,8 +54,9 @@
 }
 
 .timeline small {
-  font-size: 0.68rem;
-  margin-top: 0.25rem;
+  font-size: 0.69rem;
+  margin-top: 0.28rem;
+  line-height: 1.15;
 }
 
 @media (max-width: 576px) {

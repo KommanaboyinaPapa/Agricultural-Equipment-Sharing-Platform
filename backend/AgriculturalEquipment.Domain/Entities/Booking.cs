@@ -6,9 +6,13 @@ public class Booking : BaseEntity
 {
     public int EquipmentId { get; set; }
     public int FarmerId { get; set; }
+    public RentalUnit RentalUnit { get; set; } = RentalUnit.Daily;
     public DateOnly StartDate { get; set; }
     public DateOnly EndDate { get; set; }
+    public DateTime StartDateTime { get; set; }
+    public DateTime EndDateTime { get; set; }
     public int RentalDays { get; set; }
+    public decimal DurationUnits { get; set; }
     public bool IncludeOperator { get; set; }
     public BookingStatus Status { get; set; } = BookingStatus.Pending;
 

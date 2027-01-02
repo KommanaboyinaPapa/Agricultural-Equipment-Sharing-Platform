@@ -107,7 +107,7 @@ test.describe('Phase 2: Equipment and Category Live API Integration', () => {
     await ownerInit1;
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: 'Equipment' }).click();
+    await page.locator('.portal-nav-btn', { hasText: 'Equipment' }).click();
     await page.getByRole('button', { name: 'Add listing' }).click();
     await page.getByPlaceholder('Name').fill(createdName);
     await page.getByLabel('Equipment district').selectOption('Markapuram');
@@ -144,11 +144,13 @@ test.describe('Phase 2: Equipment and Category Live API Integration', () => {
     await page.waitForLoadState('networkidle');
 
     // Return to /owner to Edit, Pause, Resume, and check Admin endpoint 403 for Owner
+    const ownerInitReturn = waitForOwnerInit(page);
     await page.goto('/owner');
+    await ownerInitReturn;
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
     await expect(page.getByText('Equipment utilization')).toBeVisible();
     await page.waitForLoadState('networkidle');
-    await page.getByRole('button', { name: 'Equipment' }).click();
+    await page.locator('.portal-nav-btn', { hasText: 'Equipment' }).click();
     await expect(page.getByText(createdName)).toBeVisible();
 
     const row = page.getByRole('row').filter({ hasText: createdName });
@@ -156,22 +158,28 @@ test.describe('Phase 2: Equipment and Category Live API Integration', () => {
     await page.getByPlaceholder('Name').fill(updatedName);
     await page.getByPlaceholder('Image URL (e.g. https://... or /images/...)').fill('/images/tractor.svg');
     const updateResPromise = page.waitForResponse(r => r.url() === `${API_BASE}/api/equipment/${createdId}` && r.request().method() === 'PUT');
+    const postUpdateDashRefresh = page.waitForResponse(r => r.url() === `${API_BASE}/api/dashboards/owner` && r.request().method() === 'GET');
     await page.getByRole('button', { name: 'Save listing' }).click();
     expect((await updateResPromise).status()).toBe(200);
+    expect((await postUpdateDashRefresh).status()).toBe(200);
     await expect(page.getByText(updatedName)).toBeVisible();
     await page.waitForLoadState('networkidle');
 
     // Pause and Resume
     const updatedRow = page.getByRole('row').filter({ hasText: updatedName });
     const pauseResPromise = page.waitForResponse(r => r.url() === `${API_BASE}/api/equipment/${createdId}/availability`);
+    const postPauseDashRefresh = page.waitForResponse(r => r.url() === `${API_BASE}/api/dashboards/owner` && r.request().method() === 'GET');
     await updatedRow.getByRole('button', { name: 'Pause' }).click();
     expect((await pauseResPromise).status()).toBe(200);
+    expect((await postPauseDashRefresh).status()).toBe(200);
     await expect(updatedRow.getByText(/Pending · Paused/)).toBeVisible();
     await page.waitForLoadState('networkidle');
 
     const resumeResPromise = page.waitForResponse(r => r.url() === `${API_BASE}/api/equipment/${createdId}/availability`);
+    const postResumeDashRefresh = page.waitForResponse(r => r.url() === `${API_BASE}/api/dashboards/owner` && r.request().method() === 'GET');
     await updatedRow.getByRole('button', { name: 'Resume' }).click();
     expect((await resumeResPromise).status()).toBe(200);
+    expect((await postResumeDashRefresh).status()).toBe(200);
     await expect(updatedRow.getByText(/Pending · Available/)).toBeVisible();
     await page.waitForLoadState('networkidle');
 
@@ -194,7 +202,7 @@ test.describe('Phase 2: Equipment and Category Live API Integration', () => {
     await expect(page.getByText('Equipment utilization')).toBeVisible();
     await ownerInit2;
     await page.waitForLoadState('networkidle');
-    await page.getByRole('button', { name: 'Equipment' }).click();
+    await page.locator('.portal-nav-btn', { hasText: 'Equipment' }).click();
     await expect(page.getByText(updatedName)).toBeVisible();
 
     // Archive via DELETE /api/equipment/{id}
@@ -202,10 +210,12 @@ test.describe('Phase 2: Equipment and Category Live API Integration', () => {
     const archiveResPromise = page.waitForResponse(r => r.url() === `${API_BASE}/api/equipment/${createdId}` && r.request().method() === 'DELETE');
     const postArchiveDashRefresh = page.waitForResponse(r => r.url() === `${API_BASE}/api/dashboards/owner` && r.request().method() === 'GET');
     await rowAfterReload.getByRole('button', { name: 'Archive' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirm archive' }).click();
     expect((await archiveResPromise).status()).toBe(200);
     expect((await postArchiveDashRefresh).status()).toBe(200);
     await expect(rowAfterReload.getByText(/Archived · Paused/)).toBeVisible();
-    await expect(rowAfterReload.getByRole('button', { name: 'Edit' })).toBeDisabled();
+    await expect(rowAfterReload.getByText('Read-only')).toBeVisible();
+    await expect(rowAfterReload.getByRole('button', { name: 'Edit' })).toHaveCount(0);
     await page.waitForLoadState('networkidle');
 
     // Logout Owner

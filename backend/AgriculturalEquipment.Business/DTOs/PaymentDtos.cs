@@ -41,4 +41,8 @@ public record PaymentRecordDto(
     string TransactionReference,
     string? Notes,
     DateTime PaidAt,
-    bool IsMockPayment = true);
+    bool IsMockPayment = true,
+    string? PayerName = null,
+    decimal BookingBaseRent = 0m,
+    decimal BookingOperatorFee = 0m,
+    decimal BookingDeposit = 0m);

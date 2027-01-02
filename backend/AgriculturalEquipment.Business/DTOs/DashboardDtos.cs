@@ -60,4 +60,11 @@ public record AdminDashboardDto(
     decimal RentalRevenue,
     int OpenDisputes,
     int ResolvedDisputes,
-    IReadOnlyList<DistrictUtilizationDto> DistrictUtilization);
+    IReadOnlyList<DistrictUtilizationDto> DistrictUtilization,
+    int ApprovedEquipment = 0,
+    int ActiveListings = 0,
+    int RejectedEquipment = 0,
+    int ArchivedEquipment = 0,
+    int RejectedBookings = 0,
+    int CancelledBookings = 0,
+    int UtilizationWindowDays = 30);

@@ -1,12 +1,29 @@
 import { Page, TestInfo } from '@playwright/test';
 
-export const API_BASE = 'http://127.0.0.1:5097';
+export const API_BASE = (process.env['E2E_API_BASE_URL']?.trim() || 'http://127.0.0.1:5097').replace(/\/+$/, '');
 
 export interface RecordedApiCall {
   method: string;
   url: string;
   status: number;
   hasAuthHeader: boolean;
+}
+
+export function hasAdminE2ECredentials(): boolean {
+  return Boolean(process.env['E2E_ADMIN_EMAIL']?.trim() && process.env['E2E_ADMIN_PASSWORD']);
+}
+
+/** Look up an active category ID by exact case-insensitive name, failing loudly if missing. */
+export function findCategoryIdByName(
+  categories: Array<{ id: number; name: string }>,
+  expectedName: string
+): number {
+  const match = categories.find(c => c.name.trim().toLowerCase() === expectedName.trim().toLowerCase());
+  if (!match) {
+    const available = categories.map(c => c.name).join(', ') || '(none)';
+    throw new Error(`Required equipment category '${expectedName}' was not found. Available categories: ${available}`);
+  }
+  return match.id;
 }
 
 /** Generate a collision-free identifier across parallel Playwright workers and retries. */

@@ -17,6 +17,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Role).HasConversion<string>().IsRequired().HasMaxLength(20);
         builder.Property(u => u.PhoneNumber).HasMaxLength(30);
         builder.Property(u => u.District).HasMaxLength(100);
+        builder.Property(u => u.Village).HasMaxLength(120);
         builder.Property(u => u.IsActive).HasDefaultValue(true);
         builder.Property(u => u.TokenVersion).HasDefaultValue(0);
 

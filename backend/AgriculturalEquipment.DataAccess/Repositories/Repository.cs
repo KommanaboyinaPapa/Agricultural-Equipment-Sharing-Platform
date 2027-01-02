@@ -35,21 +35,74 @@ public class Repository<T> : IRepository<T> where T : class
 
 internal sealed class EfTransactionScope : ITransactionScope
 {
+    private readonly ApplicationDbContext _context;
     private readonly IDbContextTransaction _transaction;
+    private bool _isolationReset;
 
-    public EfTransactionScope(IDbContextTransaction transaction)
+    public EfTransactionScope(ApplicationDbContext context, IDbContextTransaction transaction)
     {
+        _context = context;
         _transaction = transaction;
     }
 
-    public Task CommitAsync(CancellationToken cancellationToken = default)
-        => _transaction.CommitAsync(cancellationToken);
+    public async Task CommitAsync(CancellationToken cancellationToken = default)
+    {
+        await _transaction.CommitAsync(cancellationToken);
+        await ResetSqlServerIsolationAsync(cancellationToken);
+    }
 
-    public Task RollbackAsync(CancellationToken cancellationToken = default)
-        => _transaction.RollbackAsync(cancellationToken);
+    public async Task RollbackAsync(CancellationToken cancellationToken = default)
+    {
+        await _transaction.RollbackAsync(cancellationToken);
+        await ResetSqlServerIsolationAsync(cancellationToken);
+    }
 
-    public ValueTask DisposeAsync()
-        => _transaction.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await _transaction.DisposeAsync();
+        }
+        finally
+        {
+            if (!_isolationReset)
+            {
+                try
+                {
+                    await ResetSqlServerIsolationAsync(CancellationToken.None);
+                }
+                catch
+                {
+                    var conn = _context.Database.GetDbConnection();
+                    if (conn is Microsoft.Data.SqlClient.SqlConnection sqlConn)
+                    {
+                        try { Microsoft.Data.SqlClient.SqlConnection.ClearPool(sqlConn); } catch { }
+                    }
+                }
+            }
+        }
+    }
+
+    private async Task ResetSqlServerIsolationAsync(CancellationToken cancellationToken)
+    {
+        if (_isolationReset || !_context.Database.IsSqlServer() || _context.Database.CurrentTransaction is not null)
+        {
+            return;
+        }
+
+        var connection = _context.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            _isolationReset = true;
+            return;
+        }
+
+        // SQL Server keeps session-level SET TRANSACTION ISOLATION LEVEL sticky across commits and sp_reset_connection.
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED;";
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        _isolationReset = true;
+    }
 }
 
 public class UnitOfWork : IUnitOfWork
@@ -98,6 +151,50 @@ public class UnitOfWork : IUnitOfWork
         CancellationToken cancellationToken = default)
     {
         var tx = await _context.Database.BeginTransactionAsync(isolationLevel, cancellationToken);
-        return new EfTransactionScope(tx);
+        return new EfTransactionScope(_context, tx);
+    }
+
+    public async Task<TResult> ExecuteSerializableAsync<TResult>(
+        Func<CancellationToken, Task<TResult>> operation,
+        CancellationToken cancellationToken = default)
+    {
+        const int maxAttempts = 5;
+        for (var attempt = 1; ; attempt++)
+        {
+            await using var tx = await BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            try
+            {
+                var result = await operation(cancellationToken);
+                await tx.CommitAsync(cancellationToken);
+                return result;
+            }
+            catch (Exception ex) when (attempt < maxAttempts && IsSqlServerDeadlock(ex))
+            {
+                try
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                }
+                catch
+                {
+                    // Connection may already be terminated by SQL Server deadlock handling.
+                }
+
+                _context.ChangeTracker.Clear();
+                await Task.Delay(Random.Shared.Next(15, 65) * attempt, cancellationToken);
+            }
+        }
+    }
+
+    private static bool IsSqlServerDeadlock(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is Microsoft.Data.SqlClient.SqlException sqlEx && sqlEx.Number == 1205)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

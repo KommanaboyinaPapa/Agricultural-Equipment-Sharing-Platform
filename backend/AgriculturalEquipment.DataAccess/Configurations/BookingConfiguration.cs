@@ -12,9 +12,18 @@ public class BookingConfiguration : IEntityTypeConfiguration<Booking>
         builder.ToTable("Bookings");
         builder.HasKey(b => b.Id);
 
+        builder.Property(b => b.RentalUnit)
+            .HasConversion<string>()
+            .IsRequired()
+            .HasMaxLength(20)
+            .HasDefaultValue(RentalUnit.Daily)
+            .HasSentinel((RentalUnit)0);
         builder.Property(b => b.StartDate).IsRequired();
         builder.Property(b => b.EndDate).IsRequired();
+        builder.Property(b => b.StartDateTime).IsRequired();
+        builder.Property(b => b.EndDateTime).IsRequired();
         builder.Property(b => b.RentalDays).IsRequired();
+        builder.Property(b => b.DurationUnits).HasPrecision(10, 2).IsRequired();
         builder.Property(b => b.Status)
             .HasConversion<string>()
             .IsRequired()
@@ -34,6 +43,7 @@ public class BookingConfiguration : IEntityTypeConfiguration<Booking>
         builder.Property(b => b.RejectionReason).HasMaxLength(500);
 
         builder.HasIndex(b => new { b.EquipmentId, b.StartDate, b.EndDate, b.Status });
+        builder.HasIndex(b => new { b.EquipmentId, b.StartDateTime, b.EndDateTime, b.Status });
         builder.HasIndex(b => b.FarmerId);
         builder.HasIndex(b => b.Status);
 

@@ -202,4 +202,79 @@ describe('AvailabilityService & BookingService (Phase 3)', () => {
     cancelReq.flush({ success: true, message: 'cancelled', data: { ...created, status: 'Cancelled', cancellationReason: 'Changed schedule' } });
     expect((await cancelPromise).status).toBe('Cancelled');
   });
+
+  it('supports hourly price breakdown and hourly booking creation payloads', async () => {
+    const startDT = '2027-05-10T09:00';
+    const endDT = '2027-05-10T12:30';
+    const bdPromise = firstValueFrom(booking.getPriceBreakdown(202, undefined, undefined, true, startDT, endDT));
+    const bdReq = httpMock.expectOne(r => r.url === `${bkUrl}/price-breakdown`);
+    expect(bdReq.request.params.get('startDateTime')).toBe(startDT);
+    expect(bdReq.request.params.get('endDateTime')).toBe(endDT);
+    expect(bdReq.request.params.has('startDate')).toBe(false);
+    bdReq.flush({
+      success: true,
+      message: 'ok',
+      data: {
+        days: 1,
+        dailyRate: 400,
+        operatorDailyFee: 100,
+        operator: true,
+        baseRent: 1400,
+        operatorFee: 350,
+        deposit: 1500,
+        additionalCharges: 0,
+        adjustment: 0,
+        total: 3250,
+        rentalUnit: 'Hourly',
+        durationUnits: 3.5,
+        ratePerUnit: 400,
+        operatorFeePerUnit: 100
+      }
+    });
+    const bd = await bdPromise;
+    expect(bd.rentalUnit).toBe('Hourly');
+    expect(bd.durationUnits).toBe(3.5);
+    expect(bd.total).toBe(3250);
+
+    const createPromise = firstValueFrom(
+      booking.createBooking({ equipmentId: 202, startDateTime: startDT, endDateTime: endDT, operator: true })
+    );
+    const createReq = httpMock.expectOne(bkUrl);
+    expect(createReq.request.method).toBe('POST');
+    expect(createReq.request.body).toEqual({
+      equipmentId: 202,
+      startDateTime: startDT,
+      endDateTime: endDT,
+      operator: true
+    });
+    createReq.flush({
+      success: true,
+      message: 'submitted',
+      data: {
+        id: 89,
+        equipmentId: 202,
+        equipmentName: 'Sprayer',
+        farmerId: 10,
+        farmerName: 'Ravi',
+        ownerId: 2,
+        ownerName: 'Suresh',
+        startDate: '2027-05-10',
+        endDate: '2027-05-10',
+        days: 1,
+        durationUnits: 3.5,
+        rentalUnit: 'Hourly',
+        startDateTime: startDT,
+        endDateTime: endDT,
+        operator: true,
+        status: 'Pending',
+        baseRent: 1400,
+        operatorFee: 350,
+        deposit: 1500,
+        total: 3250
+      }
+    });
+    const created = await createPromise;
+    expect(created.rentalUnit).toBe('Hourly');
+    expect(created.durationUnits).toBe(3.5);
+  });
 });

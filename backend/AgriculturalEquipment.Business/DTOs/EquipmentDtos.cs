@@ -8,7 +8,11 @@ public record CategoryDto(
     string Icon,
     string? Description,
     bool IsActive,
-    int Count);
+    int Count,
+    int ApprovedCount = 0,
+    int PendingCount = 0,
+    int RejectedCount = 0,
+    int ArchivedCount = 0);
 
 public class CreateCategoryRequestDto
 {
@@ -36,6 +40,51 @@ public class UpdateCategoryRequestDto
     public bool IsActive { get; set; } = true;
 }
 
+public record EquipmentImageDto(
+    int Id,
+    string ImageUrl,
+    int DisplayOrder,
+    bool IsPrimary);
+
+public record EquipmentImplementDto(
+    int Id,
+    string Name,
+    string ImplementType,
+    string? Specification,
+    bool IsIncludedInRate,
+    decimal AdditionalRate);
+
+public class EquipmentImplementInputDto
+{
+    [Required, StringLength(120, MinimumLength = 2)]
+    public string Name { get; set; } = string.Empty;
+
+    [Required, StringLength(80, MinimumLength = 2)]
+    public string ImplementType { get; set; } = string.Empty;
+
+    [StringLength(300)]
+    public string? Specification { get; set; }
+
+    public bool IsIncludedInRate { get; set; } = true;
+
+    [Range(typeof(decimal), "0", "100000")]
+    public decimal AdditionalRate { get; set; }
+}
+
+public class AddEquipmentImageRequestDto
+{
+    [Required, StringLength(500)]
+    public string ImageUrl { get; set; } = string.Empty;
+
+    public bool IsPrimary { get; set; }
+}
+
+public class ReorderEquipmentImagesRequestDto
+{
+    [Required]
+    public List<int> ImageIds { get; set; } = [];
+}
+
 public record EquipmentDto(
     int Id,
     string Name,
@@ -58,7 +107,10 @@ public record EquipmentDto(
     string Description,
     Dictionary<string, string> Specifications,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    string RentalUnit = "Daily",
+    IReadOnlyList<EquipmentImageDto>? Images = null,
+    IReadOnlyList<EquipmentImplementDto>? Implements = null);
 
 public class CreateEquipmentRequestDto
 {
@@ -86,10 +138,17 @@ public class CreateEquipmentRequestDto
     [StringLength(500)]
     public string? Image { get; set; }
 
+    [RegularExpression("^(Daily|Hourly)$", ErrorMessage = "RentalUnit must be Daily or Hourly.")]
+    public string RentalUnit { get; set; } = "Daily";
+
     [Required, StringLength(2000, MinimumLength = 5)]
     public string Description { get; set; } = string.Empty;
 
     public Dictionary<string, string>? Specifications { get; set; }
+
+    public List<string>? GalleryImageUrls { get; set; }
+
+    public List<EquipmentImplementInputDto>? Implements { get; set; }
 }
 
 public class UpdateEquipmentRequestDto : CreateEquipmentRequestDto
@@ -129,6 +188,7 @@ public class EquipmentSearchQueryDto
     public DateOnly? EndDate { get; set; }
     public bool? AvailableOnly { get; set; }
     public bool? HasOperator { get; set; }
+    public string? RentalUnit { get; set; }
     public string Sort { get; set; } = "rating";
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 6;

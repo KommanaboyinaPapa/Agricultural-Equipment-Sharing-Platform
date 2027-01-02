@@ -1,6 +1,7 @@
 using AgriculturalEquipment.API.Security;
 using AgriculturalEquipment.Business.DTOs;
 using AgriculturalEquipment.Business.Interfaces;
+using AgriculturalEquipment.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -29,12 +30,21 @@ public class BookingsController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<BookingPriceBreakdownDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<BookingPriceBreakdownDto>>> PriceBreakdown(
         [FromQuery] int equipmentId,
-        [FromQuery] DateOnly startDate,
-        [FromQuery] DateOnly endDate,
+        [FromQuery] DateOnly? startDate = null,
+        [FromQuery] DateOnly? endDate = null,
+        [FromQuery] DateTime? startDateTime = null,
+        [FromQuery] DateTime? endDateTime = null,
         [FromQuery] bool includeOperator = false,
         CancellationToken cancellationToken = default)
     {
-        var breakdown = await _bookingService.CalculatePriceBreakdownAsync(equipmentId, startDate, endDate, includeOperator, cancellationToken);
+        var breakdown = await _bookingService.CalculatePriceBreakdownAsync(
+            equipmentId,
+            startDate,
+            endDate,
+            startDateTime,
+            endDateTime,
+            includeOperator,
+            cancellationToken);
         return Ok(new ApiResponse<BookingPriceBreakdownDto>(true, "Price breakdown calculated.", breakdown));
     }
 
@@ -81,6 +91,19 @@ public class BookingsController : ControllerBase
     {
         var bookings = await _bookingService.GetAllBookingsForAdminAsync(cancellationToken);
         return Ok(new ApiResponse<IReadOnlyList<BookingDto>>(true, "All bookings retrieved.", bookings));
+    }
+
+    [HttpGet("admin/paged")]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<BookingDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<PagedResult<BookingDto>>>> GetPagedForAdmin(
+        [FromQuery] BookingStatus? status = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _bookingService.GetPagedBookingsForAdminAsync(status, page, pageSize, cancellationToken);
+        return Ok(new ApiResponse<PagedResult<BookingDto>>(true, "Paged bookings retrieved for admin.", result));
     }
 
     [HttpPost("{id:int}/approve")]

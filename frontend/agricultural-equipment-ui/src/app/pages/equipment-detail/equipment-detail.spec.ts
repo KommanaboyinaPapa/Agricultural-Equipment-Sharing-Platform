@@ -179,4 +179,176 @@ describe('EquipmentDetail component (Phase 3 availability & booking)', () => {
     expect(component.isSuccessMessage()).toBe(true);
     expect(component.createdBooking()?.id).toBe(88);
   });
+
+  it('supports hourly availability check, min 1h guard, price breakdown, and booking submission for Hourly equipment', async () => {
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/equipment/101`).flush({
+      success: true,
+      message: 'ok',
+      data: {
+        id: 101,
+        name: 'Power Weeder Hourly',
+        categoryId: 3,
+        category: 'Tillers',
+        district: 'Guntur',
+        ownerId: 2,
+        ownerName: 'Suresh',
+        ownerPhone: null,
+        baseRent: 500,
+        operatorFee: 100,
+        deposit: 1500,
+        rating: 4.9,
+        reviews: 0,
+        available: true,
+        status: 'Approved',
+        image: null,
+        description: 'Hourly tiller rental.',
+        specifications: {},
+        rentalUnit: 'Hourly'
+      }
+    });
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/equipment/101/reviews`).flush({ success: true, message: 'ok', data: [] });
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/equipment/101/availability-blocks`).flush({ success: true, message: 'ok', data: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('#bookingStartDateTime')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#rentalHoursInput')).not.toBeNull();
+
+    // < 1 hour rejected client-side without issuing API calls
+    component.startDateTime = '2027-05-10T09:00';
+    component.endDateTime = '2027-05-10T09:45';
+    component.updateDates();
+    expect(component.availabilityCheck()?.isAvailable).toBe(false);
+    expect(component.availabilityCheck()?.reason).toContain('1 hour');
+
+    // Valid 3 hour window triggers hourly check & breakdown
+    component.endDateTime = '2027-05-10T12:00';
+    component.operator = true;
+    component.updateDates();
+
+    const availReq = httpMock.expectOne(r => r.url === `${environment.apiBaseUrl}/api/equipment/101/availability/check` && r.params.get('startDateTime') === '2027-05-10T09:00');
+    availReq.flush({ success: true, message: 'ok', data: { isAvailable: true, reason: null, blockedRanges: [] } });
+    const priceReq = httpMock.expectOne(r => r.url === `${environment.apiBaseUrl}/api/bookings/price-breakdown` && r.params.get('endDateTime') === '2027-05-10T12:00');
+    priceReq.flush({
+      success: true,
+      message: 'ok',
+      data: {
+        days: 1,
+        dailyRate: 500,
+        operatorDailyFee: 100,
+        operator: true,
+        baseRent: 1500,
+        operatorFee: 300,
+        deposit: 1500,
+        additionalCharges: 0,
+        adjustment: 0,
+        total: 3300,
+        rentalUnit: 'Hourly',
+        durationUnits: 3
+      }
+    });
+    expect(component.hours).toBe(3);
+    expect(component.total).toBe(3300);
+
+    const header = btoa(JSON.stringify({ alg: 'HS256' })).replace(/=/g, '');
+    const payload = btoa(JSON.stringify({ sub: '10', exp: Math.floor(Date.now() / 1000) + 3600 })).replace(/=/g, '');
+    localStorage.setItem('aes_token', `${header}.${payload}.sig`);
+    localStorage.setItem('aes_token_expires', new Date(Date.now() + 3600_000).toISOString());
+    auth.currentUser.set({ id: 10, name: 'Ravi', fullName: 'Ravi', email: 'ravi@example.com', role: 'Farmer' });
+
+    component.request();
+    const bookReq = httpMock.expectOne(`${environment.apiBaseUrl}/api/bookings`);
+    expect(bookReq.request.body).toEqual({
+      equipmentId: 101,
+      startDateTime: '2027-05-10T09:00',
+      endDateTime: '2027-05-10T12:00',
+      operator: true
+    });
+    bookReq.flush({
+      success: true,
+      message: 'ok',
+      data: {
+        id: 105,
+        equipmentId: 101,
+        equipmentName: 'Power Weeder Hourly',
+        farmerId: 10,
+        farmerName: 'Ravi',
+        ownerId: 2,
+        ownerName: 'Suresh',
+        startDate: '2027-05-10',
+        endDate: '2027-05-10',
+        days: 1,
+        durationUnits: 3,
+        rentalUnit: 'Hourly',
+        startDateTime: '2027-05-10T09:00:00',
+        endDateTime: '2027-05-10T12:00:00',
+        operator: true,
+        status: 'Pending',
+        baseRent: 1500,
+        operatorFee: 300,
+        deposit: 1500,
+        total: 3300
+      }
+    });
+    httpMock.expectOne(r => r.url === `${environment.apiBaseUrl}/api/equipment/101/availability/check`).flush({ success: true, message: 'ok', data: { isAvailable: false, reason: 'Overlap', blockedRanges: [] } });
+    httpMock.expectOne(r => r.url === `${environment.apiBaseUrl}/api/bookings/price-breakdown`).flush({ success: true, message: 'ok', data: { days: 1, dailyRate: 500, operatorDailyFee: 100, operator: true, baseRent: 1500, operatorFee: 300, deposit: 1500, additionalCharges: 0, adjustment: 0, total: 3300, rentalUnit: 'Hourly', durationUnits: 3 } });
+    expect(component.createdBooking()?.id).toBe(105);
+  });
+
+  it('renders interactive multi-image gallery thumbnails and compatible implements on equipment detail', async () => {
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/equipment/101`).flush({
+      success: true,
+      message: 'ok',
+      data: {
+        id: 101,
+        name: 'Gallery & Implement Tractor',
+        categoryId: 1,
+        category: 'Tractors',
+        district: 'Guntur',
+        ownerId: 2,
+        ownerName: 'Suresh',
+        ownerPhone: null,
+        baseRent: 2400,
+        operatorFee: 500,
+        deposit: 6000,
+        rating: 4.8,
+        reviews: 0,
+        available: true,
+        status: 'Approved',
+        image: '/images/front.png',
+        images: [
+          { id: 1, imageUrl: '/images/front.png', displayOrder: 0, isPrimary: true },
+          { id: 2, imageUrl: '/images/side.png', displayOrder: 1, isPrimary: false }
+        ],
+        implements: [
+          { id: 5, name: '6-ft Rotavator', implementType: 'Tillage', specification: '42 blades', isIncludedInRate: true, additionalRate: 0 },
+          { id: 6, name: 'Hydraulic Trailer', implementType: 'Haulage', specification: '5 Ton', isIncludedInRate: false, additionalRate: 600 }
+        ],
+        description: 'Tractor with gallery and implements.',
+        specifications: { Power: '50 HP' },
+        rentalUnit: 'Daily'
+      }
+    });
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/equipment/101/reviews`).flush({ success: true, message: 'ok', data: [] });
+    httpMock.expectOne(`${environment.apiBaseUrl}/api/equipment/101/availability-blocks`).flush({ success: true, message: 'ok', data: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('6-ft Rotavator');
+    expect(text).toContain('Included in rental rate');
+    expect(text).toContain('Hydraulic Trailer');
+    expect(text).toContain('+₹600 additional');
+    expect(component.displayedImageUrl()).toBe('/images/front.png');
+
+    const thumbBtn = fixture.nativeElement.querySelector('button[aria-label="View photo 2"]') as HTMLButtonElement;
+    expect(thumbBtn).not.toBeNull();
+    thumbBtn.click();
+    fixture.detectChanges();
+    expect(component.displayedImageUrl()).toBe('/images/side.png');
+  });
 });

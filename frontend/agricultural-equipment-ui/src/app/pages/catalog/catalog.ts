@@ -1,19 +1,21 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { Subject, Subscription, catchError, debounceTime, of, switchMap, tap } from 'rxjs';
-import { Category, Equipment, EquipmentSearchQueryDto, EquipmentSortOption } from '../../models/platform.models';
+import { Category, Equipment, EquipmentSearchQueryDto, EquipmentSortOption, RentalUnit } from '../../models/platform.models';
 import { ANDHRA_PRADESH_DISTRICTS } from '../../constants/districts';
 import { extractHttpErrorMessage, resolveAssetUrl } from '../../services/api-utils';
 import { CategoryService } from '../../services/category.service';
 import { EquipmentService } from '../../services/equipment.service';
+import { EquipmentCard } from '../../shared/equipment-card/equipment-card';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, EquipmentCard],
   selector: 'app-catalog',
-  templateUrl: './catalog.html'
+  templateUrl: './catalog.html',
+  styleUrl: './catalog.css'
 })
 export class Catalog implements OnInit, OnDestroy {
   private readonly equipmentService = inject(EquipmentService);
@@ -43,6 +45,7 @@ export class Catalog implements OnInit, OnDestroy {
   endDate = '';
   availability = '';
   operatorFilter: '' | 'true' | 'false' = '';
+  rentalUnit: '' | RentalUnit = '';
   sort: EquipmentSortOption = 'rating';
   page = 1;
   readonly pageSize = 6;
@@ -130,6 +133,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.endDate = '';
     this.availability = '';
     this.operatorFilter = '';
+    this.rentalUnit = '';
     this.sort = 'rating';
     this.page = 1;
     this.filterError.set('');
@@ -188,6 +192,7 @@ export class Catalog implements OnInit, OnDestroy {
       endDate: this.endDate || undefined,
       availableOnly,
       hasOperator: this.operatorFilter === 'true' ? true : this.operatorFilter === 'false' ? false : undefined,
+      rentalUnit: this.rentalUnit || undefined,
       sort: this.sort,
       page: this.page,
       pageSize: this.pageSize

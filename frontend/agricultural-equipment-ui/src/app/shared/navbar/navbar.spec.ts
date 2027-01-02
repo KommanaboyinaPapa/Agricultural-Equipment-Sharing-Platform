@@ -19,7 +19,22 @@ describe('Navbar', () => {
     await fixture.whenStable();
   });
 
-  it('should create', () => {
+  it('should create and toggle mobile navigation collapse without Bootstrap JS', async () => {
     expect(component).toBeTruthy();
+    const collapseEl = fixture.nativeElement.querySelector('#nav') as HTMLElement;
+    const toggleBtn = fixture.nativeElement.querySelector('button.navbar-toggler') as HTMLButtonElement;
+
+    expect(collapseEl.classList.contains('show')).toBe(false);
+    toggleBtn.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(collapseEl.classList.contains('show')).toBe(true);
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+
+    component.closeMenu();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(collapseEl.classList.contains('show')).toBe(false);
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
   });
 });

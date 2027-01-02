@@ -5,12 +5,20 @@ import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { User } from '../../models/platform.models';
 import { ANDHRA_PRADESH_DISTRICTS, isAndhraPradeshDistrict } from '../../constants/districts';
+import {
+  PASSWORD_POLICY_MESSAGE,
+  PASSWORD_POLICY_PATTERN,
+  PHONE_PATTERN,
+  PHONE_VALIDATION_MESSAGE
+} from '../../constants/validation';
 import { AuthService } from '../../services/auth.service';
+import { statusPillClass } from '../../shared/media-utils';
 
 @Component({
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
-  templateUrl: './profile.html'
+  templateUrl: './profile.html',
+  styleUrl: './profile.css'
 })
 export class Profile implements OnInit {
   private readonly fb = inject(FormBuilder);
@@ -30,16 +38,25 @@ export class Profile implements OnInit {
   readonly passwordError = signal('');
   readonly districts = ANDHRA_PRADESH_DISTRICTS;
   readonly isApDistrict = isAndhraPradeshDistrict;
+  readonly statusClass = statusPillClass;
+
+  initials(name?: string | null): string {
+    const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'AG';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
 
   readonly profileForm = this.fb.nonNullable.group({
     fullName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(120)]],
-    phoneNumber: ['', [Validators.maxLength(30)]],
-    district: ['', [Validators.maxLength(100)]]
+    phoneNumber: ['', [Validators.maxLength(30), Validators.pattern(PHONE_PATTERN)]],
+    district: ['', [Validators.maxLength(100)]],
+    village: ['', [Validators.maxLength(120)]]
   });
 
   readonly passwordForm = this.fb.nonNullable.group({
     currentPassword: ['', [Validators.required]],
-    newPassword: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(100)]],
+    newPassword: ['', [Validators.required, Validators.maxLength(100), Validators.pattern(PASSWORD_POLICY_PATTERN)]],
     confirmPassword: ['', [Validators.required]]
   });
 
@@ -64,7 +81,8 @@ export class Profile implements OnInit {
           this.profileForm.patchValue({
             fullName: user.fullName,
             phoneNumber: user.phoneNumber ?? '',
-            district: user.district ?? ''
+            district: user.district ?? '',
+            village: user.village ?? ''
           });
         },
         error: err => {
@@ -87,6 +105,11 @@ export class Profile implements OnInit {
       return;
     }
 
+    if (this.profileForm.controls.phoneNumber.value.trim() && this.profileForm.controls.phoneNumber.invalid) {
+      this.profileError.set(PHONE_VALIDATION_MESSAGE);
+      return;
+    }
+
     if (this.profileForm.invalid) {
       this.profileError.set('Please check the profile fields and try again.');
       return;
@@ -96,7 +119,8 @@ export class Profile implements OnInit {
     this.auth.updateProfile({
       fullName,
       phoneNumber: this.profileForm.controls.phoneNumber.value.trim() || null,
-      district: this.profileForm.controls.district.value.trim() || null
+      district: this.profileForm.controls.district.value.trim() || null,
+      village: this.profileForm.controls.village.value.trim() || null
     })
       .pipe(finalize(() => this.savingProfile.set(false)))
       .subscribe({
@@ -105,7 +129,8 @@ export class Profile implements OnInit {
           this.profileForm.patchValue({
             fullName: updated.fullName,
             phoneNumber: updated.phoneNumber ?? '',
-            district: updated.district ?? ''
+            district: updated.district ?? '',
+            village: updated.village ?? ''
           });
           this.profileSuccess.set('Profile updated successfully.');
         },
@@ -132,8 +157,8 @@ export class Profile implements OnInit {
       return;
     }
 
-    if (newPassword.length < 6) {
-      this.passwordError.set('New password must be at least 6 characters long.');
+    if (!PASSWORD_POLICY_PATTERN.test(newPassword)) {
+      this.passwordError.set(PASSWORD_POLICY_MESSAGE);
       return;
     }
 

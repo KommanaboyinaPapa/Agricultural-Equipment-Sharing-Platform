@@ -1,0 +1,54 @@
+.auth-brand-card {
+  background-color: var(--agri-deep);
+  border-color: var(--agri-forest);
+  border-top: 3px solid var(--agri-gold);
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-visual-band {
+  background-color: var(--agri-deep);
+}
+
+.auth-stat-box {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(229, 181, 74, 0.25);
+  border-radius: 0.7rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.auth-stat-num {
+  color: var(--agri-gold);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.auth-stat-label {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.74rem;
+  margin-top: 0.15rem;
+}
+
+.auth-copy {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.auth-list {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.auth-mark {
+  display: inline-grid;
+  width: 50px;
+  height: 50px;
+  place-items: center;
+  border-radius: 0.85rem;
+  background-color: var(--agri-sage);
+  border: 1px solid var(--agri-sage-strong);
+  color: var(--agri-forest);
+}
+
+.auth-form-card {
+  border-top: 3px solid var(--agri-forest);
+}

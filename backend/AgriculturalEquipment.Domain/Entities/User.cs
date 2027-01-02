@@ -10,6 +10,7 @@ public class User : BaseEntity
     public UserRole Role { get; set; } = UserRole.Farmer;
     public string? PhoneNumber { get; set; }
     public string? District { get; set; }
+    public string? Village { get; set; }
     public bool IsActive { get; set; } = true;
     public int TokenVersion { get; set; }
 

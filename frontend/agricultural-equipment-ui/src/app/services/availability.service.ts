@@ -23,10 +23,19 @@ export class AvailabilityService {
     );
   }
 
-  checkAvailability(equipmentId: number, startDate: string, endDate: string): Observable<AvailabilityCheckResultDto> {
-    const params = new HttpParams()
-      .set('startDate', startDate)
-      .set('endDate', endDate);
+  checkAvailability(
+    equipmentId: number,
+    startDate?: string,
+    endDate?: string,
+    startDateTime?: string,
+    endDateTime?: string
+  ): Observable<AvailabilityCheckResultDto> {
+    let params = new HttpParams();
+    if (startDateTime && endDateTime) {
+      params = params.set('startDateTime', startDateTime).set('endDateTime', endDateTime);
+    } else if (startDate && endDate) {
+      params = params.set('startDate', startDate).set('endDate', endDate);
+    }
 
     return this.http.get<ApiResponse<AvailabilityCheckResultDto>>(`${this.equipmentUrl}/${equipmentId}/availability/check`, { params }).pipe(
       map(res => unwrapApiResponse(res, 'Unable to check equipment availability.'))

@@ -5,13 +5,14 @@ import { Router, RouterLink } from '@angular/router';
 import { finalize, forkJoin } from 'rxjs';
 import { Category, Equipment } from '../../models/platform.models';
 import { ANDHRA_PRADESH_DISTRICTS } from '../../constants/districts';
-import { extractHttpErrorMessage, resolveAssetUrl } from '../../services/api-utils';
+import { extractHttpErrorMessage } from '../../services/api-utils';
 import { CategoryService } from '../../services/category.service';
 import { EquipmentService } from '../../services/equipment.service';
+import { EquipmentCard } from '../../shared/equipment-card/equipment-card';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule],
+  imports: [CommonModule, RouterLink, FormsModule, EquipmentCard],
   selector: 'app-home',
   templateUrl: './home.html',
   styleUrl: './home.css'
@@ -25,8 +26,6 @@ export class Home implements OnInit {
   readonly equipment = signal<Equipment[]>([]);
   readonly loading = signal(true);
   readonly error = signal('');
-  readonly resolveImage = resolveAssetUrl;
-  readonly failedImages = signal<Set<number>>(new Set());
   readonly districts = ANDHRA_PRADESH_DISTRICTS;
 
   query = '';
@@ -54,12 +53,6 @@ export class Home implements OnInit {
           this.error.set(extractHttpErrorMessage(err, 'Unable to load equipment listings right now.'));
         }
       });
-  }
-
-  markImageFailed(id: number): void {
-    const next = new Set(this.failedImages());
-    next.add(id);
-    this.failedImages.set(next);
   }
 
   search(): void {

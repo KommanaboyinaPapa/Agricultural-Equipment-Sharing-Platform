@@ -1,32 +1,36 @@
 <div class="portal-shell">
   <aside class="portal-sidebar">
     <div class="portal-sidebar-brand">
-      <i class="bi bi-gear-wide-connected text-warning fs-4"></i>
+      <span class="portal-sidebar-icon"><i class="bi bi-gear-wide-connected"></i></span>
       <div>
         <h5>Owner Portal</h5>
         <div class="portal-sidebar-subtitle">Fleet &amp; Operations</div>
       </div>
     </div>
     <nav class="portal-nav" aria-label="Owner sections">
-      <button type="button" class="portal-nav-btn" [class.active]="tab==='overview'" (click)="tab='overview'">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='overview'" [attr.aria-current]="tab==='overview' ? 'page' : null" (click)="selectTab('overview')">
         <i class="bi bi-speedometer2"></i><span>Overview</span>
       </button>
-      <button type="button" class="portal-nav-btn" [class.active]="tab==='equipment'" (click)="tab='equipment'">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='equipment'" [attr.aria-current]="tab==='equipment' ? 'page' : null" (click)="selectTab('equipment')">
         <i class="bi bi-truck"></i><span>Equipment</span>
       </button>
-      <button type="button" class="portal-nav-btn" [class.active]="tab==='availability'" (click)="tab='availability'">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='availability'" [attr.aria-current]="tab==='availability' ? 'page' : null" (click)="selectTab('availability')">
         <i class="bi bi-calendar3"></i><span>Availability</span>
       </button>
-      <button type="button" class="portal-nav-btn" [class.active]="tab==='bookings'" (click)="tab='bookings'">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='bookings'" [attr.aria-current]="tab==='bookings' ? 'page' : null" (click)="selectTab('bookings')">
         <i class="bi bi-clipboard2-check"></i><span>Bookings &amp; inspections</span>
       </button>
-      <button type="button" class="portal-nav-btn" [class.active]="tab==='earnings'" (click)="tab='earnings'">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='earnings'" [attr.aria-current]="tab==='earnings' ? 'page' : null" (click)="selectTab('earnings')">
         <i class="bi bi-currency-rupee"></i><span>Earnings</span>
       </button>
-      <button type="button" class="portal-nav-btn" [class.active]="tab==='disputes'" (click)="tab='disputes'">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='disputes'" [attr.aria-current]="tab==='disputes' ? 'page' : null" (click)="selectTab('disputes')">
         <i class="bi bi-exclamation-diamond"></i><span>Disputes</span>
       </button>
     </nav>
+    <div class="portal-sidebar-footer">
+      <div class="fw-semibold text-white mb-1">{{equipment().length}} listings · {{pendingBookingRequests().length}} pending</div>
+      <div>Verified Owner Operations</div>
+    </div>
   </aside>
 
   <main class="portal-main">
@@ -35,13 +39,28 @@
         <span class="agri-eyebrow mb-1"><i class="bi bi-building-gear"></i> Equipment Owner Workspace</span>
         <h2 class="mb-0">{{tab|titlecase}}</h2>
       </div>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-success btn-sm" (click)="loadDashboard(); loadBookings()" [disabled]="loadingDashboard() || loadingBookings()">
+          <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+        </button>
+      </div>
     </div>
 
-    <div *ngIf="actionMessage()" class="alert alert-success py-2" role="status">{{actionMessage()}}</div>
-    <div *ngIf="actionError()" class="alert alert-danger py-2" role="alert">{{actionError()}}</div>
+    <div *ngIf="actionMessage()" class="alert alert-success py-2 d-flex justify-content-between align-items-center gap-2" role="status">
+      <span>{{actionMessage()}}</span>
+      <button type="button" class="btn btn-sm btn-link text-success p-0 lh-1" aria-label="Dismiss notification" (click)="actionMessage.set('')"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div *ngIf="actionError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center gap-2" role="alert">
+      <span>{{actionError()}}</span>
+      <button type="button" class="btn btn-sm btn-link text-danger p-0 lh-1" aria-label="Dismiss error" (click)="actionError.set('')"><i class="bi bi-x-lg"></i></button>
+    </div>
 
     <div *ngIf="tab==='overview'">
-      <div class="card p-3 mb-3">
+      <div *ngIf="dashboardError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center mb-3" role="alert">
+        <span>{{dashboardError()}}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadDashboard()">Retry</button>
+      </div>
+      <div class="portal-filter-bar">
         <div class="row g-2 align-items-end">
           <div class="col-sm-6 col-md-3">
             <label class="form-label small fw-semibold mb-1" for="ownerFilterStart">Start date</label>
@@ -72,23 +91,97 @@
       </div>
 
       <ng-container *ngIf="!loadingDashboard()">
-        <div class="row g-3">
-          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Listings</div><div class="agri-kpi-value">{{dashboard()?.equipmentCount ?? equipment().length}}</div><div class="small text-muted">{{dashboard()?.activeListingsCount ?? 0}} active · {{pendingVerificationCount()}} pending</div></div></div>
-          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Pending requests</div><div class="agri-kpi-value">{{dashboard()?.pendingRequests ?? 0}}</div><div class="small text-muted">{{dashboard()?.approvedBookings ?? 0}} approved</div></div></div>
-          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Active / Completed rentals</div><div class="agri-kpi-value">{{dashboard()?.activeRentals ?? 0}} / {{dashboard()?.completedRentals ?? 0}}</div></div></div>
-          <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Total earnings</div><div class="agri-kpi-value text-success">₹{{earnings()}}</div><div class="small text-muted">{{dashboard()?.pendingSettlements ?? 0}} pending settlements</div></div></div>
+        <div *ngIf="!loadingEquipment() && equipment().length === 0" class="card p-4 mb-3 owner-onboarding-card" data-testid="owner-zero-listings-cta">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+              <h5 class="mb-1"><i class="bi bi-plus-circle text-success me-2"></i>Add your first equipment listing</h5>
+              <p class="small text-muted mb-0">
+                1. Register your machine with accurate specs and photos → 2. Admin reviews &amp; verifies → 3. Start accepting bookings and tracking handovers.
+              </p>
+            </div>
+            <button type="button" class="btn btn-success" (click)="openAddEquipment()">
+              <i class="bi bi-plus-lg me-1"></i>Add Equipment
+            </button>
+          </div>
         </div>
 
-        <div class="row g-3 mt-2">
+        <div class="row g-3">
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">Listings</div><span class="agri-kpi-icon"><i class="bi bi-truck"></i></span></div>
+              <div class="agri-kpi-value">{{dashboard()?.equipmentCount ?? equipment().length}}</div>
+              <div class="small text-muted">{{dashboard()?.activeListingsCount ?? 0}} active · {{pendingVerificationCount()}} pending</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi agri-kpi--gold">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">Pending requests</div><span class="agri-kpi-icon"><i class="bi bi-hourglass-split"></i></span></div>
+              <div class="agri-kpi-value">{{dashboard()?.pendingRequests ?? 0}}</div>
+              <div class="small text-muted">{{dashboard()?.approvedBookings ?? 0}} approved</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">Active / Completed rentals</div><span class="agri-kpi-icon"><i class="bi bi-clipboard2-check"></i></span></div>
+              <div class="agri-kpi-value">{{dashboard()?.activeRentals ?? 0}} / {{dashboard()?.completedRentals ?? 0}}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi agri-kpi--gold">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">Total earnings</div><span class="agri-kpi-icon"><i class="bi bi-currency-rupee"></i></span></div>
+              <div class="agri-kpi-value text-success">₹{{earnings()}}</div>
+              <div class="small text-muted">{{dashboard()?.pendingSettlements ?? 0}} pending settlements</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card p-3 p-md-4 mt-3">
+          <div class="owner-section-head">
+            <div>
+              <h6 class="mb-0">Booking requests queue</h6>
+              <div class="small text-muted">Pending farmer rental requests awaiting your confirmation.</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-success" (click)="selectTab('bookings')">Review full queue</button>
+          </div>
+          @for (req of pendingBookingRequests().slice(0, 4); track req.id) {
+            <div class="owner-pending-row d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+              <div class="d-flex align-items-center gap-2">
+                @if (!failedThumbKeys().has('req-' + req.id)) {
+                  <img [src]="resolveDisplayPhoto(req.equipmentImage, req.equipmentCategory, req.equipmentName, true)" [alt]="req.equipmentName" class="owner-eq-thumb" loading="lazy" (error)="onThumbImageError($event, 'req-' + req.id, req.equipmentCategory, req.equipmentName)">
+                } @else {
+                  <span class="owner-eq-thumb-placeholder"><i class="bi {{ resolveCategoryIcon(req.equipmentCategory, req.equipmentName) }}"></i></span>
+                }
+                <div>
+                  <div class="fw-semibold">#{{req.id}} {{req.equipmentName}} <span class="text-muted fw-normal">by {{req.farmerName}}</span></div>
+                  <div class="small text-muted">{{req.startDate}} – {{req.endDate}} · {{req.durationUnits ?? req.days}} {{req.rentalUnit === 'Hourly' ? 'hr(s)' : 'day(s)'}} · Total ₹{{req.total}}</div>
+                </div>
+              </div>
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <button type="button" class="btn btn-xs btn-success" [disabled]="busyBookingId()===req.id" (click)="approve(req)">Approve</button>
+                <button type="button" class="btn btn-xs btn-outline-danger" [disabled]="busyBookingId()===req.id" (click)="confirmReject(req)">Reject</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary" (click)="openBookingInTab(req)">Inspect</button>
+              </div>
+            </div>
+          } @empty {
+            <div class="agri-card-subtle p-3 text-center small text-muted">
+              No pending booking requests at the moment.
+            </div>
+          }
+        </div>
+
+        <div class="row g-3 mt-1">
           <div class="col-lg-7">
             <div class="card p-3 p-md-4 h-100">
-              <h6 class="mb-3">Equipment utilization</h6>
+              <div class="owner-section-head">
+                <h6 class="mb-0">Equipment utilization</h6>
+                <button type="button" class="btn btn-link btn-sm text-success p-0 fw-semibold" (click)="selectTab('equipment')">Manage fleet</button>
+              </div>
               <div class="table-responsive">
                 <table class="table table-sm mb-0">
                   <thead><tr><th>Equipment</th><th>District</th><th>Booked days</th><th>Bookings</th><th class="text-end">Earnings</th></tr></thead>
                   <tbody>
                     @for (u of (dashboard()?.equipmentUtilization ?? []); track u.equipmentId) {
-                      <tr><td><strong>{{u.equipmentName}}</strong></td><td>{{u.district}}</td><td>{{u.bookedDays}}</td><td>{{u.totalBookings}}</td><td class="text-end fw-semibold">₹{{u.earnings}}</td></tr>
+                      <tr><td><strong>{{u.equipmentName}}</strong></td><td>{{u.district}}</td><td>{{u.bookedDays}}</td><td>{{u.totalBookings}}</td><td class="text-end fw-semibold agri-num">₹{{u.earnings}}</td></tr>
                     } @empty {
                       <tr><td colspan="5" class="text-center text-muted py-3">No utilization data yet.</td></tr>
                     }
@@ -99,10 +192,13 @@
           </div>
           <div class="col-lg-5">
             <div class="card p-3 p-md-4 h-100">
-              <h6 class="mb-3">Maintenance schedules</h6>
+              <div class="owner-section-head">
+                <h6 class="mb-0">Maintenance schedules</h6>
+                <button type="button" class="btn btn-link btn-sm text-success p-0 fw-semibold" (click)="selectTab('availability')">Open calendar</button>
+              </div>
               @for (m of (dashboard()?.maintenanceSchedules ?? []); track m.id) {
                 <div class="border-bottom py-2 small">
-                  <strong>{{m.equipmentName}}</strong> <span class="badge agri-chip-sage ms-1">{{m.blockType}}</span>
+                  <strong>{{m.equipmentName}}</strong> <span [class]="statusClass(m.blockType)">{{m.blockType}}</span>
                   <div class="text-muted mt-1">{{m.startDate}} – {{m.endDate}} · {{m.reason}}</div>
                 </div>
               } @empty {
@@ -117,24 +213,29 @@
     <div *ngIf="tab==='equipment'">
       <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <button type="button" class="btn btn-success" (click)="startAdd()"><i class="bi bi-plus-lg me-1"></i>Add listing</button>
-        <button type="button" class="btn btn-outline-success btn-sm" (click)="loadOwnedEquipment()" [disabled]="loadingEquipment()">Refresh</button>
+        <button type="button" class="btn btn-outline-success btn-sm" (click)="loadOwnedEquipment()" [disabled]="loadingEquipment()">
+          <i class="bi bi-arrow-clockwise me-1"></i>Refresh fleet
+        </button>
       </div>
 
       <div *ngIf="editing" class="card p-4 mb-3">
-        <h5 class="mb-3">{{editing.id?'Edit':'New'}} equipment</h5>
+        <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+          <h5 class="mb-0">{{editing.id?'Edit':'New'}} equipment</h5>
+          <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="savingEquipment()" (click)="editing=null">Close</button>
+        </div>
         <div class="row g-3">
-          <div class="col-md-6"><label class="form-label small fw-semibold mb-1" for="ownerEqName">Equipment name</label><input id="ownerEqName" class="form-control" [(ngModel)]="editing.name" placeholder="Name"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold mb-1" for="ownerEqName">Equipment name <span class="text-danger">*</span></label><input id="ownerEqName" class="form-control" [(ngModel)]="editing.name" placeholder="Name" aria-required="true"></div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1" for="ownerEqCat">Category</label>
-            <select id="ownerEqCat" class="form-select" [(ngModel)]="editing.categoryId">
+            <label class="form-label small fw-semibold mb-1" for="ownerEqCat">Category <span class="text-danger">*</span></label>
+            <select id="ownerEqCat" class="form-select" [(ngModel)]="editing.categoryId" aria-required="true">
               @for (c of categories(); track c.id) {
                 <option [ngValue]="c.id">{{c.name}}</option>
               }
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1" for="ownerEquipmentDistrict">District</label>
-            <select id="ownerEquipmentDistrict" class="form-select" [(ngModel)]="editing.district" aria-label="Equipment district">
+            <label class="form-label small fw-semibold mb-1" for="ownerEquipmentDistrict">District <span class="text-danger">*</span></label>
+            <select id="ownerEquipmentDistrict" class="form-select" [(ngModel)]="editing.district" aria-label="Equipment district" aria-required="true">
               <option value="" disabled>Select district</option>
               @if (editing.district && !isApDistrict(editing.district)) {
                 <option [value]="editing.district" disabled>{{editing.district}} (Legacy)</option>
@@ -144,9 +245,16 @@
               }
             </select>
           </div>
-          <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Base rent (₹/day)</label><input type="number" min="1" class="form-control" [(ngModel)]="editing.baseRent" placeholder="Base rent"></div>
-          <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Operator fee (₹/day)</label><input type="number" min="0" class="form-control" [(ngModel)]="editing.operatorFee" placeholder="Operator fee"></div>
-          <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Security deposit (₹)</label><input type="number" min="0" class="form-control" [(ngModel)]="editing.deposit" placeholder="Deposit"></div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="ownerEquipmentRentalUnit">Rental unit</label>
+            <select id="ownerEquipmentRentalUnit" class="form-select" [(ngModel)]="editing.rentalUnit" aria-label="Equipment rental unit">
+              <option value="Daily">Daily (per calendar day)</option>
+              <option value="Hourly">Hourly (per hour)</option>
+            </select>
+          </div>
+          <div class="col-md-3"><label class="form-label small fw-semibold mb-1" for="ownerBaseRent">Base rent (₹/{{editing.rentalUnit==='Hourly'?'hour':'day'}})</label><input id="ownerBaseRent" type="number" min="1" class="form-control" [(ngModel)]="editing.baseRent" placeholder="Base rent"></div>
+          <div class="col-md-3"><label class="form-label small fw-semibold mb-1" for="ownerOperatorFee">Operator fee (₹/{{editing.rentalUnit==='Hourly'?'hour':'day'}})</label><input id="ownerOperatorFee" type="number" min="0" class="form-control" [(ngModel)]="editing.operatorFee" placeholder="Operator fee"></div>
+          <div class="col-md-3"><label class="form-label small fw-semibold mb-1" for="ownerDeposit">Security deposit (₹)</label><input id="ownerDeposit" type="number" min="0" class="form-control" [(ngModel)]="editing.deposit" placeholder="Deposit"></div>
           <div class="col-md-6"><label class="form-label small fw-semibold mb-1">Location details (optional)</label><input class="form-control" [(ngModel)]="editing.locationDetails" placeholder="Mandal / village / landmark"></div>
           <div class="col-md-6">
             <label class="form-label small fw-semibold mb-1">Image URL or upload</label>
@@ -154,13 +262,114 @@
             <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
               <input id="ownerImageFile" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" class="form-control form-control-sm" (change)="onImageFileSelected($event)" [disabled]="uploadingImage()" aria-label="Upload equipment image">
               <small *ngIf="uploadingImage()" class="text-success">Uploading image...</small>
-              <img *ngIf="resolveImage(editing.image)" [src]="resolveImage(editing.image)" alt="Equipment preview" class="rounded border" style="height:44px;width:64px;object-fit:cover">
+              <img *ngIf="resolveImage(editing.image)" [src]="resolveImage(editing.image)" alt="Equipment preview" class="rounded border" style="height:44px;width:64px;object-fit:cover" (error)="onEditorImageError($event)">
             </div>
           </div>
           <div class="col-md-6"><label class="form-label small fw-semibold mb-1">Brand / Model (optional)</label><input class="form-control" [(ngModel)]="editing.brandModel" placeholder="e.g. Mahindra 575 DI"></div>
           <div class="col-md-6"><label class="form-label small fw-semibold mb-1">Capacity / Acreage (optional)</label><input class="form-control" [(ngModel)]="editing.capacity" placeholder="e.g. 2 acres/hr or 600 L tank"></div>
           <div class="col-md-6"><label class="form-label small fw-semibold mb-1">Power specification (optional)</label><input class="form-control" [(ngModel)]="editing.powerSpec" placeholder="e.g. 45 HP"></div>
           <div class="col-md-6"><label class="form-label small fw-semibold mb-1">Fuel specification (optional)</label><input class="form-control" [(ngModel)]="editing.fuelSpec" placeholder="e.g. Diesel"></div>
+
+          <div class="col-12">
+            <div class="agri-card-subtle p-3">
+              <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                <strong class="small text-uppercase">Equipment Photo Gallery (up to 10 images)</strong>
+                <span *ngIf="updatingGallery()" class="small text-success">Updating gallery...</span>
+              </div>
+              <div class="row g-2 align-items-center mb-2">
+                <div class="col-md-5">
+                  <input id="ownerGalleryFile" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" class="form-control form-control-sm" (change)="onGalleryFileSelected($event)" [disabled]="uploadingImage() || updatingGallery()" aria-label="Add gallery photo file">
+                </div>
+                <div class="col-md-5">
+                  <input id="ownerGalleryUrlInput" class="form-control form-control-sm" [(ngModel)]="editing.newGalleryUrl" placeholder="Or paste additional image URL">
+                </div>
+                <div class="col-md-2">
+                  <button type="button" class="btn btn-sm btn-outline-success w-100" (click)="addGalleryUrl()" [disabled]="updatingGallery() || !editing.newGalleryUrl.trim()">Add photo</button>
+                </div>
+              </div>
+
+              @if (editing.id > 0) {
+                <div class="d-flex flex-wrap gap-2 mt-2" *ngIf="editing.galleryImages.length > 0">
+                  @for (img of editing.galleryImages; track img.id) {
+                    <div class="border rounded bg-white p-2 d-flex flex-column gap-1" style="width:150px">
+                      <img [src]="resolveImage(img.imageUrl)" alt="Gallery photo" class="rounded" style="width:100%;height:78px;object-fit:cover" (error)="onEditorImageError($event)">
+                      <span *ngIf="img.isPrimary" class="badge bg-success-subtle text-success">Primary</span>
+                      <div class="d-flex gap-1 flex-wrap">
+                        <button *ngIf="!img.isPrimary" type="button" class="btn btn-xs btn-outline-success py-0 px-1 small" (click)="setPrimaryGalleryImage(img.imageUrl, img.id)" [disabled]="updatingGallery()">Set primary</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 small" (click)="moveGalleryImage($index, -1)" [disabled]="updatingGallery() || $index === 0" aria-label="Move image left">←</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 small" (click)="moveGalleryImage($index, 1)" [disabled]="updatingGallery() || $index === editing.galleryImages.length - 1" aria-label="Move image right">→</button>
+                        <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1 small" (click)="removeGalleryImage($index, img.id)" [disabled]="updatingGallery()">Remove</button>
+                      </div>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <div class="d-flex flex-wrap gap-2 mt-2" *ngIf="editing.galleryImageUrls.length > 0">
+                  @for (url of editing.galleryImageUrls; track url) {
+                    <div class="border rounded bg-white p-2 d-flex flex-column gap-1" style="width:150px">
+                      <img [src]="resolveImage(url)" alt="Draft gallery photo" class="rounded" style="width:100%;height:78px;object-fit:cover" (error)="onEditorImageError($event)">
+                      <span *ngIf="editing.image === url" class="badge bg-success-subtle text-success">Primary</span>
+                      <div class="d-flex gap-1 flex-wrap">
+                        <button *ngIf="editing.image !== url" type="button" class="btn btn-xs btn-outline-success py-0 px-1 small" (click)="setPrimaryGalleryImage(url)">Set primary</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 small" (click)="moveGalleryImage($index, -1)" [disabled]="$index === 0">←</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 small" (click)="moveGalleryImage($index, 1)" [disabled]="$index === editing.galleryImageUrls.length - 1">→</button>
+                        <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1 small" (click)="removeGalleryImage($index)">Remove</button>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="col-12">
+            <div class="agri-card-subtle p-3">
+              <strong class="small text-uppercase d-block mb-2">Compatible Implements &amp; Attachments</strong>
+              <div class="row g-2 align-items-end mb-2">
+                <div class="col-md-3">
+                  <label class="form-label small mb-1" for="implNameInput">Implement name</label>
+                  <input id="implNameInput" class="form-control form-control-sm" [(ngModel)]="editing.newImplName" placeholder="e.g. 6-ft Rotavator">
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label small mb-1" for="implTypeInput">Type</label>
+                  <input id="implTypeInput" class="form-control form-control-sm" [(ngModel)]="editing.newImplType" placeholder="e.g. Tillage">
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label small mb-1" for="implSpecInput">Specification (opt.)</label>
+                  <input id="implSpecInput" class="form-control form-control-sm" [(ngModel)]="editing.newImplSpec" placeholder="e.g. 42 blades heavy duty">
+                </div>
+                <div class="col-md-2">
+                  <div class="form-check mb-1">
+                    <input class="form-check-input" type="checkbox" id="implIncludedCheck" [(ngModel)]="editing.newImplIncluded">
+                    <label class="form-check-label small" for="implIncludedCheck">Included</label>
+                  </div>
+                  <input *ngIf="!editing.newImplIncluded" id="implRateInput" type="number" min="0" class="form-control form-control-sm" [(ngModel)]="editing.newImplRate" placeholder="Extra ₹">
+                </div>
+                <div class="col-md-2">
+                  <button type="button" class="btn btn-sm btn-outline-success w-100" (click)="addImplementToForm()">Add implement</button>
+                </div>
+              </div>
+              @if (editing.implementsList.length > 0) {
+                <div class="table-responsive">
+                  <table class="table table-sm bg-white mb-0">
+                    <thead><tr><th>Name</th><th>Type</th><th>Specification</th><th>Pricing</th><th></th></tr></thead>
+                    <tbody>
+                      @for (imp of editing.implementsList; track $index) {
+                        <tr>
+                          <td>{{imp.name}}</td>
+                          <td>{{imp.implementType}}</td>
+                          <td>{{imp.specification || '—'}}</td>
+                          <td>{{imp.isIncludedInRate ? 'Included in rate' : ('+₹' + imp.additionalRate)}}</td>
+                          <td class="text-end"><button type="button" class="btn btn-sm btn-link text-danger p-0" (click)="removeImplementFromForm($index)">Remove</button></td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </div>
+          </div>
+
           <div class="col-12"><label class="form-label small fw-semibold mb-1">Description</label><textarea class="form-control" rows="3" [(ngModel)]="editing.description" placeholder="Description (at least 5 characters)"></textarea></div>
           <div *ngIf="editing.id" class="col-12">
             <div class="form-check">
@@ -195,22 +404,42 @@
               @for (e of equipment(); track e.id) {
                 <tr>
                   <td>
-                    <strong>{{e.name}}</strong>
-                    <div *ngIf="e.verificationNotes" class="small text-muted">Note: {{e.verificationNotes}}</div>
+                    <div class="d-flex align-items-center gap-2">
+                      @if (!failedThumbKeys().has('eq-' + e.id)) {
+                        <img [src]="resolveDisplayPhoto(e.image, e.category, e.name, true)" [alt]="e.name + ' (' + e.category + ')'" class="owner-eq-thumb" loading="lazy" (error)="onThumbImageError($event, 'eq-' + e.id, e.category, e.name)">
+                      } @else {
+                        <span class="owner-eq-thumb-placeholder"><i class="bi {{ resolveCategoryIcon(e.category, e.name) }}"></i></span>
+                      }
+                      <div>
+                        <strong>{{e.name}}</strong>
+                        <div *ngIf="e.verificationNotes" class="small text-muted">Note: {{e.verificationNotes}}</div>
+                      </div>
+                    </div>
                   </td>
                   <td>{{e.category}} · {{e.district}}</td>
-                  <td><span class="badge agri-chip-sage">{{e.status}} · {{e.available?'Available':'Paused'}}</span></td>
-                  <td class="fw-semibold">₹{{e.baseRent}}</td>
                   <td>
-                    <div class="d-flex flex-wrap gap-1">
-                      <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="busyEquipmentId()===e.id || e.status==='Archived'" (click)="edit(e)">Edit</button>
-                      <button type="button" class="btn btn-sm btn-outline-warning" [disabled]="busyEquipmentId()===e.id || e.status==='Archived'" (click)="toggle(e)">{{e.available?'Pause':'Resume'}}</button>
-                      <button type="button" class="btn btn-sm btn-outline-danger" [disabled]="busyEquipmentId()===e.id || e.status==='Archived'" (click)="archive(e)">Archive</button>
+                    <span [class]="!e.available && e.status === 'Approved' ? 'agri-status-pill agri-chip-gold' : statusClass(e.status)">{{e.status}} · {{e.available ? 'Available' : 'Paused'}}</span>
+                  </td>
+                  <td class="fw-semibold agri-num">₹{{e.baseRent}}<small class="text-muted fw-normal">{{e.rentalUnit==='Hourly'?'/hr':'/day'}}</small></td>
+                  <td>
+                    <div *ngIf="e.status !== 'Archived'; else ownerArchivedCell" class="d-flex flex-wrap gap-1">
+                      <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="busyEquipmentId()===e.id" (click)="edit(e)">Edit</button>
+                      <button type="button" class="btn btn-sm btn-outline-warning" [disabled]="busyEquipmentId()===e.id" (click)="toggle(e)">{{e.available?'Pause':'Resume'}}</button>
+                      <button type="button" class="btn btn-sm btn-outline-danger" [disabled]="busyEquipmentId()===e.id" (click)="confirmArchive(e)">Archive</button>
                     </div>
+                    <ng-template #ownerArchivedCell>
+                      <span class="badge bg-secondary-subtle text-secondary">Read-only</span>
+                    </ng-template>
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="5" class="text-center p-4 text-muted">You have not created any equipment listings yet.</td></tr>
+                <tr>
+                  <td colspan="5" class="text-center p-4">
+                    <div class="fw-semibold mb-1">You have not created any equipment listings yet.</div>
+                    <p class="small text-muted mb-3">Register your tractor, harvester, sprayer, or implement to reach farmers across 28 AP districts.</p>
+                    <button type="button" class="btn btn-sm btn-success" (click)="startAdd()"><i class="bi bi-plus-lg me-1"></i>Add Equipment</button>
+                  </td>
+                </tr>
               }
             </tbody>
           </table>
@@ -223,28 +452,34 @@
         <span>{{blackoutError()}}</span>
         <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadAvailabilityBlocks()">Retry</button>
       </div>
+      <div *ngIf="!loadingEquipment() && equipment().length === 0" class="card p-4 mb-3 text-center">
+        <div class="fw-semibold mb-1">No equipment listings available for scheduling</div>
+        <p class="small text-muted mb-3">Add an equipment listing before creating maintenance or owner-blocked calendar ranges.</p>
+        <div><button type="button" class="btn btn-sm btn-success" (click)="openAddEquipment()"><i class="bi bi-plus-lg me-1"></i>Add Equipment</button></div>
+      </div>
+
       <div class="card p-4 mb-3">
-        <h5 class="mb-3">{{editingBlackout?'Edit':'Add'}} maintenance blackout</h5>
+        <h5 class="mb-3"><i class="bi bi-calendar-plus text-success me-2"></i>{{editingBlackout?'Edit':'Add'}} maintenance blackout</h5>
         <div class="row g-2">
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Equipment</label>
-            <select class="form-select" [(ngModel)]="blackoutEquipmentId" [disabled]="!!editingBlackout">
+            <label class="form-label small fw-semibold mb-1" for="blackoutEqSelect">Equipment <span class="text-danger">*</span></label>
+            <select id="blackoutEqSelect" class="form-select" [(ngModel)]="blackoutEquipmentId" [disabled]="!!editingBlackout || equipment().length === 0">
               <option *ngFor="let e of equipment()" [ngValue]="e.id">{{e.name}}</option>
             </select>
           </div>
-          <div class="col-sm-6 col-md-2"><label class="form-label small fw-semibold mb-1">Start date</label><input type="date" class="form-control" [(ngModel)]="blackoutStart" aria-label="Blackout start date"></div>
-          <div class="col-sm-6 col-md-2"><label class="form-label small fw-semibold mb-1">End date</label><input type="date" class="form-control" [(ngModel)]="blackoutEnd" aria-label="Blackout end date"></div>
+          <div class="col-sm-6 col-md-2"><label class="form-label small fw-semibold mb-1" for="blackoutStartInput">Start date <span class="text-danger">*</span></label><input id="blackoutStartInput" type="date" class="form-control" [(ngModel)]="blackoutStart" aria-label="Blackout start date"></div>
+          <div class="col-sm-6 col-md-2"><label class="form-label small fw-semibold mb-1" for="blackoutEndInput">End date <span class="text-danger">*</span></label><input id="blackoutEndInput" type="date" class="form-control" [(ngModel)]="blackoutEnd" aria-label="Blackout end date"></div>
           <div class="col-sm-6 col-md-2">
-            <label class="form-label small fw-semibold mb-1">Block type</label>
-            <select class="form-select" [(ngModel)]="blackoutType" aria-label="Block type">
+            <label class="form-label small fw-semibold mb-1" for="blackoutTypeSelect">Block type</label>
+            <select id="blackoutTypeSelect" class="form-select" [(ngModel)]="blackoutType" aria-label="Block type">
               <option value="Maintenance">Maintenance</option>
               <option value="OwnerBlocked">OwnerBlocked</option>
             </select>
           </div>
-          <div class="col-sm-6 col-md-3"><label class="form-label small fw-semibold mb-1">Reason</label><input class="form-control" [(ngModel)]="blackoutReason" placeholder="Reason"></div>
+          <div class="col-sm-6 col-md-3"><label class="form-label small fw-semibold mb-1" for="blackoutReasonInput">Reason <span class="text-danger">*</span></label><input id="blackoutReasonInput" class="form-control" [(ngModel)]="blackoutReason" placeholder="Reason"></div>
         </div>
         <div class="mt-3">
-          <button type="button" class="btn btn-success" [disabled]="savingBlackout()" (click)="saveBlackout()">
+          <button type="button" class="btn btn-success" [disabled]="savingBlackout() || (!editingBlackout && equipment().length === 0)" (click)="saveBlackout()">
             <span *ngIf="savingBlackout()" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
             {{savingBlackout() ? 'Saving...' : 'Save range'}}
           </button>
@@ -255,17 +490,20 @@
       <div class="card p-3 p-md-4">
         <div class="d-flex justify-content-between align-items-center mb-3">
           <button type="button" class="btn btn-outline-success btn-sm" (click)="moveMonth(-1)" aria-label="Previous month">‹</button>
-          <h5 class="mb-0">{{monthLabel()}}</h5>
+          <div class="text-center">
+            <h5 class="mb-0">{{monthLabel()}}</h5>
+            <div class="small text-muted">Highlighted dates show active maintenance or owner blocks.</div>
+          </div>
           <button type="button" class="btn btn-outline-success btn-sm" (click)="moveMonth(1)" aria-label="Next month">›</button>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.3rem" class="text-center mb-1">
+        <div class="owner-cal-grid text-center mb-1">
           <div *ngFor="let d of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']" class="fw-bold small text-muted">{{d}}</div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.3rem">
+        <div class="owner-cal-grid">
           <div *ngFor="let d of calendarDays">
-            <div *ngIf="d" class="border rounded p-1 p-md-2" [class.bg-danger-subtle]="isBlackout(d)" style="min-height:54px">
+            <div *ngIf="d" class="border rounded p-1 p-md-2 owner-cal-day" [class.bg-danger-subtle]="isBlackout(d)">
               <small class="fw-semibold">{{d.getDate()}}</small>
-              <div *ngIf="isBlackout(d)" class="text-danger" style="font-size:.68rem">Blocked</div>
+              <div *ngIf="isBlackout(d)" class="text-danger fw-semibold" style="font-size:.68rem">Blocked</div>
             </div>
           </div>
         </div>
@@ -281,11 +519,11 @@
                 <tr>
                   <td>{{b.equipmentName || equipmentById(b.equipmentId)?.name || 'Equipment'}}</td>
                   <td>{{b.startDate}} – {{b.endDate}}</td>
-                  <td><span class="badge agri-chip-sage">{{b.blockType}}</span></td>
+                  <td><span class="badge agri-chip-gold">{{b.blockType}}</span></td>
                   <td>{{b.reason}}</td>
                   <td>
                     <button type="button" class="btn btn-sm btn-outline-primary me-1" [disabled]="busyBlackoutId()===b.id" (click)="editBlackout(b)">Edit</button>
-                    <button type="button" class="btn btn-sm btn-outline-danger" [disabled]="busyBlackoutId()===b.id" (click)="deleteBlackout(b)">Delete</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" [disabled]="busyBlackoutId()===b.id" (click)="confirmDeleteBlackout(b)">Delete</button>
                   </td>
                 </tr>
               } @empty {
@@ -298,7 +536,8 @@
     </div>
 
     <div *ngIf="tab==='bookings'">
-      <div class="d-flex justify-content-end mb-2">
+      <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+        <div class="small text-muted">Review incoming requests, record meter handovers, complete return inspections, and settle deposits.</div>
         <button type="button" class="btn btn-outline-success btn-sm" (click)="loadBookings()" [disabled]="loadingBookings()">Refresh bookings</button>
       </div>
       <div *ngIf="bookingsError()" class="alert alert-danger d-flex justify-content-between align-items-center mb-3" role="alert">
@@ -315,10 +554,28 @@
             <tbody>
               @for (b of bookings(); track b.id) {
                 <tr>
-                  <td>{{b.farmerName}}</td>
+                  <td><strong>{{b.farmerName}}</strong></td>
                   <td>
-                    <strong>{{b.equipmentName}}</strong>
-                    <div class="small text-muted">#{{b.id}} · {{b.startDate}} – {{b.endDate}} · ₹{{b.total}}</div>
+                    <div class="d-flex align-items-center gap-2">
+                      @if (!failedThumbKeys().has('bk-' + b.id)) {
+                        <img [src]="resolveDisplayPhoto(b.equipmentImage, b.equipmentCategory, b.equipmentName, true)" [alt]="b.equipmentName" class="owner-eq-thumb" loading="lazy" (error)="onThumbImageError($event, 'bk-' + b.id, b.equipmentCategory, b.equipmentName)">
+                      } @else {
+                        <span class="owner-eq-thumb-placeholder"><i class="bi {{ resolveCategoryIcon(b.equipmentCategory, b.equipmentName) }}"></i></span>
+                      }
+                      <div>
+                        <strong>{{b.equipmentName}}</strong>
+                        <div class="small text-muted">
+                          #{{b.id}} ·
+                          <ng-container *ngIf="b.rentalUnit==='Hourly' && b.startDateTime && b.endDateTime; else ownerDailyDates">
+                            {{b.startDateTime | date:'short'}} – {{b.endDateTime | date:'short'}} ({{b.durationUnits ?? b.days}} hr(s))
+                          </ng-container>
+                          <ng-template #ownerDailyDates>
+                            {{b.startDate}} – {{b.endDate}} ({{b.days}} day(s))
+                          </ng-template>
+                          · ₹{{b.total}}
+                        </div>
+                      </div>
+                    </div>
                   </td>
                   <td style="min-width:270px"><app-booking-timeline [status]="b.status"></app-booking-timeline></td>
                   <td>
@@ -330,12 +587,14 @@
                         <input class="form-control form-control-sm" style="max-width:140px" [(ngModel)]="decisionReasonById[b.id]" placeholder="Reason (optional)">
                       </ng-container>
                       <button *ngIf="b.status==='Pending'" type="button" class="btn btn-sm btn-success" [disabled]="busyBookingId()===b.id" (click)="approve(b)">Approve</button>
-                      <button *ngIf="b.status==='Pending'" type="button" class="btn btn-sm btn-danger" [disabled]="busyBookingId()===b.id" (click)="reject(b)">Reject</button>
-                      <button *ngIf="b.status==='Pending'||b.status==='Approved'" type="button" class="btn btn-sm btn-outline-danger" [disabled]="busyBookingId()===b.id" (click)="cancelBooking(b)">Cancel</button>
+                      <button *ngIf="b.status==='Pending'" type="button" class="btn btn-sm btn-danger" [disabled]="busyBookingId()===b.id" (click)="confirmReject(b)">Reject</button>
+                      <button *ngIf="b.status==='Pending'||b.status==='Approved'" type="button" class="btn btn-sm btn-outline-danger" [disabled]="busyBookingId()===b.id" (click)="confirmCancelBooking(b)">Cancel</button>
                       <button *ngIf="b.status==='Approved'" type="button" class="btn btn-sm btn-outline-primary" (click)="openHandover(b)">Handover</button>
                       <button *ngIf="b.status==='InUse'" type="button" class="btn btn-sm btn-outline-warning" (click)="openReturn(b)">Return inspection</button>
-                      <button *ngIf="b.status==='Returned'||b.status==='Completed'" type="button" class="btn btn-sm btn-outline-info" (click)="openSettlement(b)">Settle deposit</button>
-                      <button *ngIf="b.status==='Returned'" type="button" class="btn btn-sm btn-outline-success" [disabled]="busyBookingId()===b.id" (click)="complete(b)">Complete</button>
+                      <button *ngIf="b.status==='Returned' && b.deposit > 0" type="button" class="btn btn-sm btn-outline-info" (click)="openSettlement(b)">Settle deposit</button>
+                      <span *ngIf="b.status==='Returned'" class="badge text-bg-light border text-secondary align-self-center">
+                        {{ b.deposit > 0 ? 'Awaiting settlement' : 'Awaiting farmer payment' }}
+                      </span>
                     </div>
                   </td>
                 </tr>
@@ -346,7 +605,7 @@
           </table>
         </div>
 
-        <div *ngIf="selectedBooking() as detail" class="card p-3 m-3" style="background-color:var(--agri-ivory)">
+        <div *ngIf="selectedBooking() as detail" class="card p-3 p-md-4 m-3" style="background-color:var(--agri-ivory)">
           <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
             <h6 class="mb-0">Booking #{{detail.id}} Details, Inspections &amp; Payments</h6>
             <button type="button" class="btn btn-sm btn-outline-secondary" (click)="selectedBooking.set(null)">Close</button>
@@ -355,6 +614,9 @@
             <div class="col-md-6">
               <div><strong>Base Rent:</strong> ₹{{detail.baseRent}} · <strong>Operator:</strong> ₹{{detail.operatorFee}} · <strong>Deposit:</strong> ₹{{detail.deposit}}</div>
               <div><strong>Late Fees:</strong> ₹{{detail.additionalCharges || 0}} · <strong>Adjustment:</strong> ₹{{detail.adjustment || 0}} · <strong>Total:</strong> ₹{{detail.total}}</div>
+              <div *ngIf="detail.status === 'Returned'" class="alert alert-info py-2 px-3 small mt-2 mb-0">
+                This booking is <strong>Returned</strong>. It automatically transitions to <strong>Completed</strong> once return inspection and final payment settlement are recorded.
+              </div>
               <div *ngIf="detail.rejectionReason" class="text-danger mt-1">Rejection reason: {{detail.rejectionReason}}</div>
               <div *ngIf="detail.cancellationReason" class="text-muted mt-1">Cancellation reason: {{detail.cancellationReason}}</div>
               <h6 class="mt-3">Status History</h6>
@@ -390,7 +652,7 @@
           </div>
         </div>
 
-        <div *ngIf="handoverBooking" class="card p-3 m-3">
+        <div *ngIf="handoverBooking" class="card p-3 p-md-4 m-3">
           <h5>Handover inspection — #{{handoverBooking.id}}</h5>
           <div class="row g-2">
             <div class="col-md-3"><label class="form-label">Meter reading</label><input type="number" min="0" class="form-control" [(ngModel)]="handoverMeter"></div>
@@ -403,7 +665,7 @@
           </div>
         </div>
 
-        <div *ngIf="returnBooking" class="card p-3 m-3">
+        <div *ngIf="returnBooking" class="card p-3 p-md-4 m-3">
           <h5>Return inspection — #{{returnBooking.id}}</h5>
           <div class="row g-2">
             <div class="col-md-3"><label class="form-label">Return meter reading</label><input type="number" min="0" class="form-control" [(ngModel)]="returnMeter"></div>
@@ -420,7 +682,7 @@
           </div>
         </div>
 
-        <div *ngIf="settlementBooking" class="card p-3 m-3">
+        <div *ngIf="settlementBooking" class="card p-3 p-md-4 m-3">
           <h5>Mock Deposit Settlement — Booking #{{settlementBooking.id}}</h5>
           <p class="small text-muted mb-2">Simulated deposit settlement (security deposit ₹{{settlementBooking.deposit}}, return fees/adjustments ₹{{(settlementBooking.additionalCharges || 0) + (settlementBooking.adjustment || 0)}}). Leave deduction blank to auto-calculate.</p>
           <div class="row g-2">
@@ -436,21 +698,63 @@
     </div>
 
     <div *ngIf="tab==='earnings'" class="card p-4">
-      <h5 class="mb-3">Earnings history</h5>
+      <div class="row g-3 mb-3">
+        <div class="col-sm-4">
+          <div class="agri-kpi agri-kpi--gold h-100">
+            <div class="agri-kpi-head"><div class="agri-kpi-label">Earned rental revenue</div><span class="agri-kpi-icon"><i class="bi bi-currency-rupee"></i></span></div>
+            <div class="agri-kpi-value text-success">₹{{formatInr(earnings())}}</div>
+            <div class="small text-muted">InUse / Returned / Completed only</div>
+          </div>
+        </div>
+        <div class="col-sm-4">
+          <div class="agri-kpi h-100">
+            <div class="agri-kpi-head"><div class="agri-kpi-label">Pending settlements</div><span class="agri-kpi-icon"><i class="bi bi-hourglass-split"></i></span></div>
+            <div class="agri-kpi-value">{{dashboard()?.pendingSettlements ?? 0}}</div>
+            <div class="small text-muted">Awaiting deposit settlement</div>
+          </div>
+        </div>
+        <div class="col-sm-4">
+          <div class="agri-kpi h-100">
+            <div class="agri-kpi-head"><div class="agri-kpi-label">Refundable deposits (excl.)</div><span class="agri-kpi-icon"><i class="bi bi-shield-check"></i></span></div>
+            <div class="agri-kpi-value">₹{{formatInr(totalActiveDeposits())}}</div>
+            <div class="small text-muted">Not counted as earned revenue</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="alert alert-light border small py-2 mb-3">
+        <i class="bi bi-info-circle text-success me-1"></i>
+        <strong>Revenue calculation:</strong> Earned revenue sums <strong>base rent + operator fees + late fees + adjustments</strong> for <em>InUse, Returned,</em> and <em>Completed</em> bookings only. Refundable security deposits are shown separately and are <strong>never counted as earned rental revenue</strong>.
+      </div>
+
+      <div class="owner-section-head">
+        <div>
+          <h5 class="mb-0">Earnings history</h5>
+          <div class="small text-muted">Itemized booking revenue breakdown.</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 small">
+          <span class="badge agri-chip-sage px-3 py-2">Completed: {{approvedEarningsCount()}}</span>
+        </div>
+      </div>
       <div class="table-responsive">
-        <table class="table align-middle mb-0">
-          <thead><tr><th>Booking</th><th>Base Rent</th><th>Operator</th><th>Fees &amp; Adj</th><th>Status</th></tr></thead>
+        <table class="table align-middle mb-0" data-testid="owner-earnings-table">
+          <thead><tr><th scope="col">Booking</th><th scope="col" class="text-end">Base Rent</th><th scope="col" class="text-end">Operator</th><th scope="col" class="text-end">Fees &amp; Adj</th><th scope="col" class="text-end">Deposit (excl.)</th><th scope="col" class="text-end">Earned Revenue</th><th scope="col">Status</th></tr></thead>
           <tbody>
             @for (b of bookings(); track b.id) {
               <tr>
-                <td>#{{b.id}} {{b.equipmentName}}</td>
-                <td>₹{{b.baseRent}}</td>
-                <td>₹{{b.operatorFee}}</td>
-                <td>₹{{(b.additionalCharges || 0) + (b.adjustment || 0)}}</td>
-                <td><span class="badge agri-chip-sage">{{b.status}}</span></td>
+                <td><strong>#{{b.id}} {{b.equipmentName}}</strong></td>
+                <td class="text-end agri-num">₹{{formatInr(b.baseRent)}}</td>
+                <td class="text-end agri-num">₹{{formatInr(b.operatorFee)}}</td>
+                <td class="text-end agri-num">₹{{formatInr((b.additionalCharges || 0) + (b.adjustment || 0))}}</td>
+                <td class="text-end text-muted agri-num">₹{{formatInr(b.deposit)}}</td>
+                <td class="text-end fw-semibold agri-num" [class.text-success]="isEarnedBooking(b)" [class.text-muted]="!isEarnedBooking(b)">
+                  {{isEarnedBooking(b) ? ('₹' + formatInr(bookingEarnedAmount(b))) : '₹0'}}
+                  <div *ngIf="!isEarnedBooking(b)" class="small fw-normal">Not earned yet</div>
+                </td>
+                <td><span [class]="statusClass(b.status)">{{b.status}}</span></td>
               </tr>
             } @empty {
-              <tr><td colspan="5" class="text-center p-4 text-muted">No earnings history recorded yet.</td></tr>
+              <tr><td colspan="7" class="text-center p-4 text-muted">No earnings history recorded yet.</td></tr>
             }
           </tbody>
         </table>
@@ -458,8 +762,12 @@
     </div>
 
     <div *ngIf="tab==='disputes'" class="card p-4">
-      <div class="border rounded p-3 mb-4 bg-light">
-        <h6 class="mb-3">Raise a Booking Dispute</h6>
+      <div *ngIf="disputesError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center mb-3" role="alert">
+        <span>{{disputesError()}}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadDisputes()">Retry</button>
+      </div>
+      <div class="agri-card-subtle p-3 mb-4">
+        <h6 class="mb-3"><i class="bi bi-exclamation-diamond text-danger me-1"></i>Raise a Booking Dispute</h6>
         <div class="row g-2">
           <div class="col-md-4">
             <label class="form-label small fw-semibold mb-1" for="ownerDisputeBooking">Booking</label>
@@ -486,14 +794,17 @@
         </div>
       </div>
 
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="mb-0">Booking Disputes</h5>
+      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+          <h5 class="mb-0">Booking Disputes</h5>
+          <div class="small text-muted">Disputes can only be resolved or dismissed by platform Administrators.</div>
+        </div>
         <button type="button" class="btn btn-outline-success btn-sm" (click)="loadDisputes()" [disabled]="loadingDisputes()">Refresh</button>
       </div>
       <div *ngIf="loadingDisputes()" class="text-center py-3"><div class="spinner-border text-success" role="status"><span class="visually-hidden">Loading disputes...</span></div></div>
       <div *ngIf="!loadingDisputes()" class="table-responsive">
         <table class="table align-middle mb-0">
-          <thead><tr><th>ID</th><th>Booking &amp; Equipment</th><th>Raised by</th><th>Reason</th><th>Status</th><th>Resolution</th></tr></thead>
+          <thead><tr><th scope="col">ID</th><th scope="col">Booking &amp; Equipment</th><th scope="col">Raised by</th><th scope="col">Reason</th><th scope="col">Created (UTC)</th><th scope="col">Status</th><th scope="col">Resolution</th></tr></thead>
           <tbody>
             @for (d of disputes(); track d.id) {
               <tr>
@@ -504,25 +815,48 @@
                   <div>{{d.reason}}</div>
                   <button type="button" class="btn btn-link btn-sm p-0" (click)="viewDispute(d)">{{selectedDispute()?.id === d.id ? 'Hide details' : 'Details'}}</button>
                 </td>
-                <td><span class="badge agri-chip-sage">{{d.status}}</span></td>
+                <td class="small text-nowrap">{{d.createdAt | date:'dd MMM yyyy, HH:mm':'UTC'}} UTC</td>
+                <td><span [class]="statusClass(d.status)">{{disputeStatusLabel(d.status)}}</span></td>
                 <td>{{d.resolutionNotes || 'Pending admin review'}}</td>
               </tr>
             } @empty {
-              <tr><td colspan="6" class="text-center text-muted py-4">No disputes associated with your equipment.</td></tr>
+              <tr><td colspan="7" class="text-center text-muted py-4">No disputes associated with your equipment.</td></tr>
             }
           </tbody>
         </table>
         <div *ngIf="selectedDispute() as disp" class="alert alert-light border mt-3 mb-0 small">
-          <strong>Dispute #{{disp.id}} — {{disp.status}}</strong>
+          <strong>Dispute #{{disp.id}} — {{disputeStatusLabel(disp.status)}}</strong>
           <div *ngIf="disp.evidenceUrls.length > 0" class="mt-1">
             Evidence:
             @for (url of disp.evidenceUrls; track url) {
               <a class="me-2" [href]="url" target="_blank" rel="noopener noreferrer">{{url}}</a>
             }
           </div>
-          <div *ngIf="disp.resolvedAt" class="text-muted mt-1">Resolved at {{disp.resolvedAt | date:'medium'}} by {{disp.resolvedByName || 'Admin'}}</div>
+          <div *ngIf="disp.resolvedAt" class="text-muted mt-1">Resolved at {{disp.resolvedAt | date:'dd MMM yyyy, HH:mm':'UTC'}} UTC by {{disp.resolvedByName || 'Admin'}}</div>
         </div>
       </div>
     </div>
   </main>
+</div>
+
+<div *ngIf="pendingConfirm() as confirm" class="owner-confirm-backdrop" role="presentation" (click)="cancelConfirmation()">
+  <div class="owner-confirm-dialog card shadow-lg p-4" role="dialog" aria-modal="true" aria-labelledby="ownerConfirmTitle" (click)="$event.stopPropagation()">
+    <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
+      <h5 id="ownerConfirmTitle" class="mb-0">{{confirm.title}}</h5>
+      <button type="button" class="btn btn-sm btn-link text-secondary p-1 lh-1" aria-label="Close confirmation dialog" [disabled]="isAnyConfirmBusy()" (click)="cancelConfirmation()"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <p class="mb-2">{{confirm.message}}</p>
+    <p *ngIf="confirm.detail" class="small text-muted mb-3">{{confirm.detail}}</p>
+    <div class="d-flex justify-content-end gap-2 mt-3">
+      <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="isAnyConfirmBusy()" (click)="cancelConfirmation()">Cancel</button>
+      <button
+        type="button"
+        class="btn btn-sm"
+        [class.btn-success]="confirm.confirmVariant==='success'"
+        [class.btn-danger]="confirm.confirmVariant==='danger'"
+        [class.btn-warning]="confirm.confirmVariant==='warning'"
+        [disabled]="isAnyConfirmBusy()"
+        (click)="executeConfirmation()">{{confirm.confirmLabel}}</button>
+    </div>
+  </div>
 </div>

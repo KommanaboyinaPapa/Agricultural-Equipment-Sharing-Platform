@@ -19,26 +19,56 @@ public static class DatabaseSeeder
         await SeedAdminUserAsync(context, passwordHasher, passwordVerifier, adminSettings, logger, cancellationToken);
     }
 
-    private static async Task SeedCategoriesAsync(ApplicationDbContext context, CancellationToken cancellationToken)
-    {
-        if (await context.EquipmentCategories.AnyAsync(cancellationToken))
-        {
-            return;
-        }
+    private static Task SeedCategoriesAsync(ApplicationDbContext context, CancellationToken cancellationToken)
+        => EnsureSrsCategoriesAsync(context, cancellationToken);
 
-        var defaults = new[]
+    internal static async Task<int> EnsureSrsCategoriesAsync(ApplicationDbContext context, CancellationToken cancellationToken)
+    {
+        var existingNames = (await context.EquipmentCategories
+            .Select(c => c.Name)
+            .ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var expectedCategories = new (string Name, string Alias, string Icon, string Description)[]
         {
-            new EquipmentCategory { Name = "Tractors", Icon = "bi-truck", Description = "Agricultural tractors for ploughing, sowing, and hauling", IsActive = true },
-            new EquipmentCategory { Name = "Harvesters", Icon = "bi-grid-3x3", Description = "Combine and crop harvesting machinery", IsActive = true },
-            new EquipmentCategory { Name = "Tillers", Icon = "bi-gear-wide-connected", Description = "Rotary power tillers for soil preparation", IsActive = true },
-            new EquipmentCategory { Name = "Sprayers", Icon = "bi-moisture", Description = "Boom and mist crop protection sprayers", IsActive = true }
+            ("Tractors", "Tractor", "bi-truck", "Agricultural tractors for ploughing, sowing, and hauling"),
+            ("Harvesters", "Harvester", "bi-grid-3x3", "Combine and crop harvesting machinery"),
+            ("Rotavators", "Rotavator", "bi-disc", "Tractor-mounted rotary tillers and seedbed rotavators"),
+            ("Tillers", "Tiller", "bi-gear-wide-connected", "Rotary power tillers for soil preparation"),
+            ("Sprayers", "Sprayer", "bi-moisture", "Boom and mist crop protection sprayers"),
+            ("Seed Drills", "Seed Drill", "bi-ui-checks-grid", "Precision row-crop seed drills and planters"),
+            ("Irrigation Pumps", "Irrigation Pump", "bi-droplet", "Diesel and solar agricultural irrigation pump sets"),
+            ("Threshers", "Thresher", "bi-cpu", "Multi-crop grain threshers and winnowers")
         };
 
-        await context.EquipmentCategories.AddRangeAsync(defaults, cancellationToken);
-        await context.SaveChangesAsync(cancellationToken);
+        var toAdd = new List<EquipmentCategory>();
+        foreach (var (name, alias, icon, description) in expectedCategories)
+        {
+            if (existingNames.Contains(name) || existingNames.Contains(alias))
+            {
+                continue;
+            }
+
+            toAdd.Add(new EquipmentCategory
+            {
+                Name = name,
+                Icon = icon,
+                Description = description,
+                IsActive = true
+            });
+            existingNames.Add(name);
+        }
+
+        if (toAdd.Count > 0)
+        {
+            await context.EquipmentCategories.AddRangeAsync(toAdd, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return toAdd.Count;
     }
 
-    private static bool IsPlaceholderValue(string? value)
+    internal static bool IsPlaceholderValue(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -46,10 +76,27 @@ public static class DatabaseSeeder
         }
 
         var trimmed = value.Trim();
-        return trimmed.Contains('<') ||
-               trimmed.Contains('>') ||
+        return (trimmed.StartsWith('<') && trimmed.EndsWith('>')) ||
+               trimmed.Contains("<set-via-", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.Contains("<your-", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.Contains("<strong", StringComparison.OrdinalIgnoreCase) ||
                trimmed.Equals("your-admin-email@example.com", StringComparison.OrdinalIgnoreCase) ||
                trimmed.StartsWith("replace-", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool IsWeakOrPlaceholderPassword(string? password)
+    {
+        if (IsPlaceholderValue(password))
+        {
+            return true;
+        }
+
+        var trimmed = password!.Trim();
+        return trimmed.Length < 8 ||
+               trimmed.Equals("12345678", StringComparison.Ordinal) ||
+               trimmed.Equals("password", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.Equals("admin123", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.Equals("changeme", StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task SeedAdminUserAsync(
@@ -62,9 +109,9 @@ public static class DatabaseSeeder
     {
         if (adminSettings is null ||
             IsPlaceholderValue(adminSettings.Email) ||
-            IsPlaceholderValue(adminSettings.Password))
+            IsWeakOrPlaceholderPassword(adminSettings.Password))
         {
-            logger.LogWarning("Initial Admin seed skipped: configure AdminSeed:Email and AdminSeed:Password via user secrets or environment variables.");
+            logger.LogWarning("Initial Admin seed skipped: configure a non-placeholder AdminSeed:Email and strong AdminSeed:Password (>= 8 chars, not a default/placeholder) via user secrets or environment variables.");
             return;
         }
 
@@ -86,12 +133,14 @@ public static class DatabaseSeeder
 
             var passwordChanged = passwordVerifier is not null &&
                                   !passwordVerifier(adminSettings.Password, existingByEmail.PasswordHash);
-            var profileChanged = !string.Equals(existingByEmail.FullName, fullName, StringComparison.Ordinal) ||
+            var profileChanged = !string.Equals(existingByEmail.Email, normalizedEmail, StringComparison.Ordinal) ||
+                                 !string.Equals(existingByEmail.FullName, fullName, StringComparison.Ordinal) ||
                                  !string.Equals(existingByEmail.District, district, StringComparison.Ordinal) ||
                                  !existingByEmail.IsActive;
 
             if (passwordChanged || profileChanged)
             {
+                existingByEmail.Email = normalizedEmail;
                 existingByEmail.FullName = fullName;
                 existingByEmail.District = district;
                 existingByEmail.IsActive = true;

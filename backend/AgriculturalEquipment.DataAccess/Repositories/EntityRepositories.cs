@@ -1,4 +1,5 @@
 using AgriculturalEquipment.DataAccess.Data;
+using AgriculturalEquipment.Domain.Common;
 using AgriculturalEquipment.Domain.Entities;
 using AgriculturalEquipment.Domain.Enums;
 using AgriculturalEquipment.Domain.Interfaces;
@@ -59,6 +60,32 @@ public class EquipmentCategoryRepository : Repository<EquipmentCategory>, IEquip
             .Select(g => new { CategoryId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.CategoryId, x => x.Count, cancellationToken);
     }
+
+    public async Task<Dictionary<int, (int Approved, int Pending, int Rejected, int Archived)>> GetEquipmentStatusCountsByCategoryAsync(CancellationToken cancellationToken = default)
+    {
+        var rows = await Context.Equipment
+            .AsNoTracking()
+            .GroupBy(e => new { e.CategoryId, e.VerificationStatus })
+            .Select(g => new { g.Key.CategoryId, g.Key.VerificationStatus, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var result = new Dictionary<int, (int Approved, int Pending, int Rejected, int Archived)>();
+        foreach (var row in rows)
+        {
+            result.TryGetValue(row.CategoryId, out var counts);
+            counts = row.VerificationStatus switch
+            {
+                EquipmentVerificationStatus.Approved => (counts.Approved + row.Count, counts.Pending, counts.Rejected, counts.Archived),
+                EquipmentVerificationStatus.Pending => (counts.Approved, counts.Pending + row.Count, counts.Rejected, counts.Archived),
+                EquipmentVerificationStatus.Rejected => (counts.Approved, counts.Pending, counts.Rejected + row.Count, counts.Archived),
+                EquipmentVerificationStatus.Archived => (counts.Approved, counts.Pending, counts.Rejected, counts.Archived + row.Count),
+                _ => counts
+            };
+            result[row.CategoryId] = counts;
+        }
+
+        return result;
+    }
 }
 
 public class EquipmentRepository : Repository<Equipment>, IEquipmentRepository
@@ -69,6 +96,9 @@ public class EquipmentRepository : Repository<Equipment>, IEquipmentRepository
         => await Context.Equipment
             .Include(e => e.Category)
             .Include(e => e.Owner)
+            .Include(e => e.Images)
+            .Include(e => e.Implements)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<Equipment>> GetByOwnerAsync(int ownerId, CancellationToken cancellationToken = default)
@@ -76,6 +106,9 @@ public class EquipmentRepository : Repository<Equipment>, IEquipmentRepository
             .AsNoTracking()
             .Include(e => e.Category)
             .Include(e => e.Owner)
+            .Include(e => e.Images)
+            .Include(e => e.Implements)
+            .AsSplitQuery()
             .Where(e => e.OwnerId == ownerId)
             .OrderByDescending(e => e.CreatedAt)
             .ToListAsync(cancellationToken);
@@ -86,6 +119,9 @@ public class EquipmentRepository : Repository<Equipment>, IEquipmentRepository
             .AsNoTracking()
             .Include(e => e.Category)
             .Include(e => e.Owner)
+            .Include(e => e.Images)
+            .Include(e => e.Implements)
+            .AsSplitQuery()
             .AsQueryable();
 
         if (status.HasValue)
@@ -94,6 +130,39 @@ public class EquipmentRepository : Repository<Equipment>, IEquipmentRepository
         }
 
         return await query.OrderByDescending(e => e.CreatedAt).ToListAsync(cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<Equipment> Items, int TotalCount)> GetPagedForAdminAsync(
+        EquipmentVerificationStatus? status,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var query = Context.Equipment
+            .AsNoTracking()
+            .Include(e => e.Category)
+            .Include(e => e.Owner)
+            .Include(e => e.Images)
+            .Include(e => e.Implements)
+            .AsSplitQuery()
+            .AsQueryable();
+
+        if (status.HasValue)
+        {
+            query = query.Where(e => e.VerificationStatus == status.Value);
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var normalizedPage = Math.Max(1, page);
+        var normalizedSize = Math.Clamp(pageSize, 1, 100);
+        var items = await query
+            .OrderByDescending(e => e.CreatedAt)
+            .ThenByDescending(e => e.Id)
+            .Skip((normalizedPage - 1) * normalizedSize)
+            .Take(normalizedSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, total);
     }
 
     public async Task<IReadOnlyList<Equipment>> GetAllWithDetailsAsync(string? district = null, CancellationToken cancellationToken = default)
@@ -127,6 +196,7 @@ public class EquipmentRepository : Repository<Equipment>, IEquipmentRepository
         string sortBy,
         int page,
         int pageSize,
+        RentalUnit? rentalUnit = null,
         CancellationToken cancellationToken = default)
     {
         var q = Context.Equipment
@@ -180,20 +250,24 @@ public class EquipmentRepository : Repository<Equipment>, IEquipmentRepository
                 : q.Where(e => e.OperatorDailyFee == 0);
         }
 
+        if (rentalUnit.HasValue)
+        {
+            q = q.Where(e => e.RentalUnit == rentalUnit.Value);
+        }
+
         if (availableFrom.HasValue && availableTo.HasValue)
         {
-            var from = availableFrom.Value;
-            var to = availableTo.Value;
+            var blockedByBookings = Context.Bookings
+                .Where(BookingOverlapRules.OverlappingBookingPredicate(availableFrom.Value, availableTo.Value, includePending: true))
+                .Select(b => b.EquipmentId);
+
+            var blockedByBlocks = Context.AvailabilityBlocks
+                .Where(BookingOverlapRules.OverlappingBlockPredicate(availableFrom.Value, availableTo.Value))
+                .Select(a => a.EquipmentId);
+
             q = q.Where(e =>
-                !Context.Bookings.Any(b =>
-                    b.EquipmentId == e.Id &&
-                    (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Approved || b.Status == BookingStatus.InUse) &&
-                    b.StartDate <= to &&
-                    b.EndDate >= from) &&
-                !Context.AvailabilityBlocks.Any(a =>
-                    a.EquipmentId == e.Id &&
-                    a.StartDate <= to &&
-                    a.EndDate >= from));
+                !blockedByBookings.Contains(e.Id) &&
+                !blockedByBlocks.Contains(e.Id));
         }
 
         q = sortBy.Trim().ToLowerInvariant() switch
@@ -211,9 +285,46 @@ public class EquipmentRepository : Repository<Equipment>, IEquipmentRepository
         var items = await q
             .Skip((normalizedPage - 1) * normalizedPageSize)
             .Take(normalizedPageSize)
+            .Include(e => e.Images)
+            .Include(e => e.Implements)
+            .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
         return (items, total);
+    }
+
+    public async Task AddImageAsync(EquipmentImage image, CancellationToken cancellationToken = default)
+        => await Context.EquipmentImages.AddAsync(image, cancellationToken);
+
+    public void RemoveImage(EquipmentImage image)
+        => Context.EquipmentImages.Remove(image);
+
+    public async Task<bool> IsImageReferencedElsewhereAsync(string imageUrl, int excludingImageId, CancellationToken cancellationToken = default)
+    {
+        var normalized = imageUrl.Trim();
+        var usedByOtherGallery = await Context.EquipmentImages
+            .AnyAsync(i => i.Id != excludingImageId && i.ImageUrl == normalized, cancellationToken);
+        if (usedByOtherGallery) return true;
+
+        return await Context.Equipment
+            .AnyAsync(e => e.ImageUrl == normalized && !e.Images.Any(i => i.Id == excludingImageId), cancellationToken);
+    }
+
+    public async Task ReplaceImplementsAsync(int equipmentId, IReadOnlyList<EquipmentImplement> implements, CancellationToken cancellationToken = default)
+    {
+        var existing = await Context.EquipmentImplements
+            .Where(m => m.EquipmentId == equipmentId)
+            .ToListAsync(cancellationToken);
+
+        if (existing.Count > 0)
+        {
+            Context.EquipmentImplements.RemoveRange(existing);
+        }
+
+        if (implements.Count > 0)
+        {
+            await Context.EquipmentImplements.AddRangeAsync(implements, cancellationToken);
+        }
     }
 }
 
@@ -251,11 +362,20 @@ public class AvailabilityBlockRepository : Repository<AvailabilityBlock>, IAvail
         int? excludeBlockId = null,
         CancellationToken cancellationToken = default)
     {
-        return Context.AvailabilityBlocks.AnyAsync(a =>
-            a.EquipmentId == equipmentId &&
-            (!excludeBlockId.HasValue || a.Id != excludeBlockId.Value) &&
-            a.StartDate <= endDate &&
-            a.EndDate >= startDate,
-            cancellationToken);
+        return Context.AvailabilityBlocks
+            .Where(a => a.EquipmentId == equipmentId && (!excludeBlockId.HasValue || a.Id != excludeBlockId.Value))
+            .AnyAsync(BookingOverlapRules.OverlappingBlockPredicate(startDate, endDate), cancellationToken);
+    }
+
+    public Task<bool> HasOverlapAsync(
+        int equipmentId,
+        DateTime startDateTime,
+        DateTime endDateTime,
+        int? excludeBlockId = null,
+        CancellationToken cancellationToken = default)
+    {
+        return Context.AvailabilityBlocks
+            .Where(a => a.EquipmentId == equipmentId && (!excludeBlockId.HasValue || a.Id != excludeBlockId.Value))
+            .AnyAsync(BookingOverlapRules.OverlappingBlockPredicate(startDateTime, endDateTime), cancellationToken);
     }
 }

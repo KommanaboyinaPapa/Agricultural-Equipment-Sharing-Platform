@@ -34,7 +34,7 @@ test.describe('Phase 5: Reviews and Disputes Live API Integration', () => {
     await expect(page.getByText('Refundable deposits held')).toBeVisible();
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: 'Reviews & disputes' }).click();
+    await page.locator('.portal-nav-btn', { hasText: 'Reviews & disputes' }).click();
     await expect(page.getByText('You have not submitted any reviews yet.')).toBeVisible();
     await expect(page.getByText('You have not raised any disputes.')).toBeVisible();
 

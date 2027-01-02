@@ -16,6 +16,14 @@ playwright/.cache/
 .env
 .env.*
 !.env.example
+*.secret
+
+# Local database files & backups
+*.bak
+*.mdf
+*.ldf
+*.sqlite
+*.db
 
 # Logs & OS files
 *.log

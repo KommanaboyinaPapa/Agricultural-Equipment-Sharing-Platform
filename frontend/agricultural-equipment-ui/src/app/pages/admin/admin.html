@@ -1,43 +1,65 @@
 <div class="portal-shell">
   <aside class="portal-sidebar">
     <div class="portal-sidebar-brand">
-      <i class="bi bi-shield-check text-warning fs-4"></i>
+      <span class="portal-sidebar-icon"><i class="bi bi-shield-check"></i></span>
       <div>
         <h5>Admin Portal</h5>
         <div class="portal-sidebar-subtitle">Platform Governance</div>
       </div>
     </div>
     <nav class="portal-nav" aria-label="Admin sections">
-      <button type="button" class="portal-nav-btn" [class.active]="tab==='overview'" (click)="tab='overview'">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='overview'" [attr.aria-current]="tab==='overview' ? 'page' : null" (click)="selectTab('overview')">
         <i class="bi bi-speedometer2"></i><span>Overview</span>
       </button>
-      <button type="button" class="portal-nav-btn" [class.active]="tab==='verification'" (click)="tab='verification'">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='verification'" [attr.aria-current]="tab==='verification' ? 'page' : null" (click)="selectTab('verification')">
         <i class="bi bi-patch-check"></i><span>Verifications</span>
       </button>
-      <button type="button" class="portal-nav-btn" [class.active]="tab==='categories'" (click)="tab='categories'">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='bookings'" [attr.aria-current]="tab==='bookings' ? 'page' : null" (click)="selectTab('bookings')">
+        <i class="bi bi-calendar2-week"></i><span>Bookings</span>
+      </button>
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='payments'" [attr.aria-current]="tab==='payments' ? 'page' : null" (click)="selectTab('payments')">
+        <i class="bi bi-credit-card"></i><span>Payments</span>
+      </button>
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='categories'" [attr.aria-current]="tab==='categories' ? 'page' : null" (click)="selectTab('categories')">
         <i class="bi bi-tags"></i><span>Categories</span>
       </button>
-      <button type="button" class="portal-nav-btn" [class.active]="tab==='disputes'" (click)="tab='disputes'">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='disputes'" [attr.aria-current]="tab==='disputes' ? 'page' : null" (click)="selectTab('disputes')">
         <i class="bi bi-exclamation-octagon"></i><span>Disputes</span>
       </button>
-      <button type="button" class="portal-nav-btn" [class.active]="tab==='analytics'" (click)="tab='analytics'">
+      <button type="button" class="portal-nav-btn" [class.active]="tab==='analytics'" [attr.aria-current]="tab==='analytics' ? 'page' : null" (click)="selectTab('analytics')">
         <i class="bi bi-bar-chart"></i><span>Analytics</span>
       </button>
     </nav>
+    <div class="portal-sidebar-footer">
+      <div class="fw-semibold text-white mb-1">{{dashPendingCount()}} pending approvals</div>
+      <div>{{dashboard()?.openDisputes ?? 0}} open disputes</div>
+      <div class="small opacity-75">Approvals count is platform-wide</div>
+    </div>
   </aside>
 
   <main class="portal-main">
     <div class="portal-header">
       <div>
         <span class="agri-eyebrow mb-1"><i class="bi bi-shield-lock"></i> Platform Administration</span>
-        <h2 class="mb-0">{{tab|titlecase}}</h2>
+        <h2 class="mb-0">{{tab === 'verification' ? 'Verifications' : (tab | titlecase)}}</h2>
+      </div>
+      <div class="d-flex flex-wrap gap-2" *ngIf="tab==='overview' || tab==='analytics'">
+        <button type="button" class="btn btn-outline-success btn-sm" (click)="loadDashboard(); loadPendingPreview(); loadCategories(); loadDisputes()" [disabled]="loadingDashboard()">
+          <i class="bi bi-arrow-clockwise me-1"></i>Refresh overview
+        </button>
       </div>
     </div>
 
-    <div *ngIf="actionMessage()" class="alert alert-success py-2" role="status">{{actionMessage()}}</div>
-    <div *ngIf="actionError()" class="alert alert-danger py-2" role="alert">{{actionError()}}</div>
+    <div *ngIf="actionMessage()" class="alert alert-success py-2 d-flex justify-content-between align-items-center gap-2" role="status">
+      <span>{{actionMessage()}}</span>
+      <button type="button" class="btn btn-sm btn-link text-success p-0 lh-1" aria-label="Dismiss notification" (click)="actionMessage.set('')"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div *ngIf="actionError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center gap-2" role="alert">
+      <span>{{actionError()}}</span>
+      <button type="button" class="btn btn-sm btn-link text-danger p-0 lh-1" aria-label="Dismiss error" (click)="actionError.set('')"><i class="bi bi-x-lg"></i></button>
+    </div>
 
-    <div *ngIf="tab==='overview' || tab==='analytics'" class="card p-3 mb-3">
+    <div *ngIf="tab==='overview' || tab==='analytics'" class="portal-filter-bar">
       <div class="row g-2 align-items-end">
         <div class="col-sm-6 col-md-3">
           <label class="form-label small fw-semibold mb-1" for="adminFilterStart">Start date</label>
@@ -61,34 +83,196 @@
           <button type="button" class="btn btn-sm btn-outline-secondary" (click)="resetDashboardFilter()">Reset</button>
         </div>
       </div>
+      <div class="small text-muted mt-2">
+        <strong class="text-dark">Filter scope:</strong> Dates match booking rental dates, payment paid dates (UTC), and dispute created dates (UTC). Listing counts filter by district only. Total users, categories, and the pending approvals preview stay platform-wide.
+        <span *ngIf="hasActiveFilter()" class="badge agri-chip-sage ms-1">Filtered view active</span>
+      </div>
     </div>
 
     <div *ngIf="tab==='overview'">
+      <div *ngIf="dashboardError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
+        <span><i class="bi bi-exclamation-triangle me-1"></i>{{dashboardError()}}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadDashboard()">Retry</button>
+      </div>
       <div *ngIf="loadingDashboard()" class="text-center py-4">
         <div class="spinner-border text-success" role="status"><span class="visually-hidden">Loading dashboard...</span></div>
       </div>
-      <div *ngIf="!loadingDashboard() && dashboard() as dash" class="row g-3">
-        <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Total users</div><div class="agri-kpi-value">{{dash.totalUsers}}</div><div class="small text-muted">{{dash.totalFarmers}} Farmers · {{dash.totalOwners}} Owners</div></div></div>
-        <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Listings</div><div class="agri-kpi-value">{{dash.totalEquipment}}</div><div class="small text-muted">{{dash.pendingEquipmentVerifications}} pending review</div></div></div>
-        <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Bookings</div><div class="agri-kpi-value">{{dash.totalBookings}}</div><div class="small text-muted">{{dash.pendingBookings}} pending · {{dash.activeBookings}} active · {{dash.completedBookings}} completed</div></div></div>
-        <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Rental revenue</div><div class="agri-kpi-value text-success">₹{{dash.rentalRevenue}}</div><div class="small text-muted">Gross volume ₹{{dash.grossPaymentVolume}}</div></div></div>
-        <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Open disputes</div><div class="agri-kpi-value">{{dash.openDisputes}}</div></div></div>
-        <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Resolved disputes</div><div class="agri-kpi-value">{{dash.resolvedDisputes}}</div></div></div>
-        <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Categories</div><div class="agri-kpi-value">{{categories().length}}</div></div></div>
-        <div class="col-6 col-md-3"><div class="agri-kpi"><div class="agri-kpi-label">Districts tracked</div><div class="agri-kpi-value">{{dash.districtUtilization.length}}</div></div></div>
-      </div>
+      <ng-container *ngIf="!loadingDashboard() && dashboard() as dash">
+        <div class="row g-3">
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi h-100" title="Total registered users across the entire platform regardless of date or district filters.">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">Total users</div><span class="agri-kpi-icon"><i class="bi bi-people"></i></span></div>
+              <div class="agri-kpi-value">{{dash.totalUsers}}</div>
+              <div class="small text-muted">{{dash.totalFarmers}} Farmers · {{dash.totalOwners}} Owners</div>
+              <div class="small text-muted">Platform-wide (not filtered)</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi agri-kpi--gold h-100" title="Total non-archived equipment listings (filtered by district when selected). Archived listings are excluded from active totals.">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">Total listings</div><span class="agri-kpi-icon"><i class="bi bi-truck"></i></span></div>
+              <div class="agri-kpi-value">{{dash.totalEquipment}}</div>
+              <div class="small text-muted">
+                {{dash.pendingEquipmentVerifications}} pending · {{dashApprovedCount()}} approved ({{dashActiveListingsCount()}} active)
+              </div>
+              <div class="small text-muted">
+                {{dashRejectedCount()}} rejected · {{dashArchivedCount()}} archived (excl.)
+              </div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi h-100" title="Bookings overlapping the selected rental date range and district.">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">Bookings</div><span class="agri-kpi-icon"><i class="bi bi-calendar2-check"></i></span></div>
+              <div class="agri-kpi-value">{{dash.totalBookings}}</div>
+              <div class="small text-muted">{{dash.pendingBookings}} pending · {{dash.activeBookings}} active · {{dash.completedBookings}} completed</div>
+              <div class="small text-muted">{{dashRejectedBookingsCount()}} rejected · {{dashCancelledBookingsCount()}} cancelled</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi agri-kpi--gold h-100" title="Rental revenue uses InUse, Returned, and Completed bookings matched by rental dates (excludes refundable deposits). Gross paid uses Paid BookingPayment records matched by paid date (includes deposits).">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">Rental revenue</div><span class="agri-kpi-icon"><i class="bi bi-currency-rupee"></i></span></div>
+              <div class="agri-kpi-value text-success">₹{{formatInr(dash.rentalRevenue)}}</div>
+              <div class="small text-muted">Earned rent &amp; fees (excl. deposits)</div>
+              <div class="small text-muted">Gross paid (incl. deposits): ₹{{formatInr(dash.grossPaymentVolume)}}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi agri-kpi--gold h-100" title="Open and In Review disputes matched by created date (UTC) and equipment district.">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">Open disputes</div><span class="agri-kpi-icon"><i class="bi bi-exclamation-octagon"></i></span></div>
+              <div class="agri-kpi-value">{{dash.openDisputes}}</div>
+              <div class="small text-muted">Open or In Review</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi h-100" title="Resolved and Dismissed disputes matched by created date (UTC) and equipment district.">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">Resolved disputes</div><span class="agri-kpi-icon"><i class="bi bi-check2-circle"></i></span></div>
+              <div class="agri-kpi-value">{{dash.resolvedDisputes}}</div>
+              <div class="small text-muted">Resolved or Dismissed</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi h-100" title="Total equipment categories configured across the entire platform.">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">Categories</div><span class="agri-kpi-icon"><i class="bi bi-tags"></i></span></div>
+              <div class="agri-kpi-value">{{categories().length}}</div>
+              <div class="small text-muted">Platform-wide (not filtered)</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="agri-kpi h-100" title="Counts official Andhra Pradesh districts that currently have non-archived listings or matching bookings. Legacy non-AP districts are reported separately.">
+              <div class="agri-kpi-head"><div class="agri-kpi-label">AP districts tracked</div><span class="agri-kpi-icon"><i class="bi bi-geo-alt"></i></span></div>
+              <div class="agri-kpi-value">{{trackedApDistricts().length}}<span class="fs-6 text-muted fw-normal"> / 28</span></div>
+              <div class="small text-muted">With active listings or bookings</div>
+              <div *ngIf="trackedLegacyDistricts().length > 0" class="small text-warning-emphasis fw-medium">
+                + {{trackedLegacyDistricts().length}} legacy non-AP ({{legacyDistrictNames()}})
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mt-2">
+          <div class="col-lg-7">
+            <div class="card p-3 p-md-4 h-100">
+              <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div>
+                  <h6 class="mb-0">Pending equipment approvals</h6>
+                  <div class="small text-muted">
+                    Showing {{pendingPreviewCount()}} of {{pendingTotalCount()}} pending approvals · Platform-wide listings awaiting verification.
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-success" (click)="openPendingVerificationQueue()">Review queue</button>
+              </div>
+              <div *ngIf="equipmentError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center gap-2 small" role="alert">
+                <span>{{equipmentError()}}</span>
+                <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadPendingPreview()">Retry</button>
+              </div>
+              <div *ngIf="loadingPendingPreview()" class="text-center py-3">
+                <div class="spinner-border spinner-border-sm text-success" role="status"><span class="visually-hidden">Loading pending approvals...</span></div>
+              </div>
+              <ng-container *ngIf="!loadingPendingPreview()">
+              @for (item of pendingPreview(); track item.id) {
+                <div class="admin-pending-item d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                  <div class="d-flex align-items-center gap-2">
+                    @if (!failedThumbKeys().has('pend-' + item.id)) {
+                      <img [src]="resolveDisplayPhoto(item.image, item.category, item.name, true)" alt="" aria-hidden="true" class="admin-eq-thumb" loading="lazy" (error)="onThumbImageError($event, 'pend-' + item.id, item.category, item.name)">
+                    } @else {
+                      <span class="admin-eq-thumb-placeholder" aria-hidden="true"><i class="bi {{ resolveCategoryIcon(item.category, item.name) }}"></i></span>
+                    }
+                    <div>
+                      <div class="fw-semibold">{{item.name}}</div>
+                      <div class="small text-muted">{{item.category}} · {{item.district}} · Owner: {{item.ownerName}}</div>
+                    </div>
+                  </div>
+                  <div class="d-flex gap-1">
+                    <button type="button" class="btn btn-xs btn-success" [disabled]="busyEquipmentId()===item.id" (click)="confirmVerify(item, 'Approved')">Approve</button>
+                    <button type="button" class="btn btn-xs btn-outline-danger" [disabled]="busyEquipmentId()===item.id" (click)="confirmVerify(item, 'Rejected')">Reject</button>
+                  </div>
+                </div>
+              } @empty {
+                <div class="agri-card-subtle p-3 text-center small text-muted">No pending equipment approvals right now.</div>
+              }
+              </ng-container>
+            </div>
+          </div>
+          <div class="col-lg-5">
+            <div class="card p-3 p-md-4 h-100">
+              <h6 class="mb-3">Governance quick actions</h6>
+              <div class="d-grid gap-2">
+                <button type="button" class="btn btn-outline-success btn-sm text-start d-flex justify-content-between align-items-center" (click)="openPendingVerificationQueue()">
+                  <span><i class="bi bi-patch-check me-2"></i>Pending verification queue ({{dashPendingCount()}})</span>
+                  <i class="bi bi-arrow-right"></i>
+                </button>
+                <button type="button" class="btn btn-outline-success btn-sm text-start d-flex justify-content-between align-items-center" (click)="selectTab('bookings')">
+                  <span><i class="bi bi-calendar2-week me-2"></i>Platform reservation ledger</span>
+                  <i class="bi bi-arrow-right"></i>
+                </button>
+                <button type="button" class="btn btn-outline-success btn-sm text-start d-flex justify-content-between align-items-center" (click)="selectTab('payments')">
+                  <span><i class="bi bi-credit-card me-2"></i>Audit transaction ledger</span>
+                  <i class="bi bi-arrow-right"></i>
+                </button>
+                <button type="button" class="btn btn-outline-success btn-sm text-start d-flex justify-content-between align-items-center" (click)="selectTab('disputes')">
+                  <span><i class="bi bi-exclamation-octagon me-2"></i>Resolution center ({{dash.openDisputes}} open)</span>
+                  <i class="bi bi-arrow-right"></i>
+                </button>
+                <button type="button" class="btn btn-outline-success btn-sm text-start d-flex justify-content-between align-items-center" (click)="selectTab('analytics')">
+                  <span><i class="bi bi-bar-chart me-2"></i>Regional utilization report</span>
+                  <i class="bi bi-arrow-right"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </ng-container>
     </div>
 
     <div *ngIf="tab==='verification'">
-      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <div class="btn-group btn-group-sm" role="group" aria-label="Filter equipment status">
-          <button type="button" class="btn" [class.btn-success]="statusFilter()===''" [class.btn-outline-success]="statusFilter()!==''" (click)="statusFilter.set('')">All</button>
-          <button type="button" class="btn" [class.btn-success]="statusFilter()==='Pending'" [class.btn-outline-success]="statusFilter()!=='Pending'" (click)="statusFilter.set('Pending')">Pending</button>
-          <button type="button" class="btn" [class.btn-success]="statusFilter()==='Approved'" [class.btn-outline-success]="statusFilter()!=='Approved'" (click)="statusFilter.set('Approved')">Approved</button>
-          <button type="button" class="btn" [class.btn-success]="statusFilter()==='Rejected'" [class.btn-outline-success]="statusFilter()!=='Rejected'" (click)="statusFilter.set('Rejected')">Rejected</button>
-          <button type="button" class="btn" [class.btn-success]="statusFilter()==='Archived'" [class.btn-outline-success]="statusFilter()!=='Archived'" (click)="statusFilter.set('Archived')">Archived</button>
+      <div *ngIf="equipmentError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
+        <span><i class="bi bi-exclamation-triangle me-1"></i>{{equipmentError()}}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadEquipment()">Retry</button>
+      </div>
+
+      <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+        <div class="d-flex flex-wrap gap-1" role="group" aria-label="Filter equipment status">
+          <button type="button" class="btn btn-sm" [class.btn-success]="statusFilter()===''" [class.btn-outline-success]="statusFilter()!==''" [attr.aria-pressed]="statusFilter()===''" (click)="setEquipmentStatusFilter('')">All</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="statusFilter()==='Pending'" [class.btn-outline-success]="statusFilter()!=='Pending'" [attr.aria-pressed]="statusFilter()==='Pending'" (click)="setEquipmentStatusFilter('Pending')">Pending</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="statusFilter()==='Approved'" [class.btn-outline-success]="statusFilter()!=='Approved'" [attr.aria-pressed]="statusFilter()==='Approved'" (click)="setEquipmentStatusFilter('Approved')">Approved</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="statusFilter()==='Rejected'" [class.btn-outline-success]="statusFilter()!=='Rejected'" [attr.aria-pressed]="statusFilter()==='Rejected'" (click)="setEquipmentStatusFilter('Rejected')">Rejected</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="statusFilter()==='Archived'" [class.btn-outline-success]="statusFilter()!=='Archived'" [attr.aria-pressed]="statusFilter()==='Archived'" (click)="setEquipmentStatusFilter('Archived')">Archived</button>
         </div>
         <button type="button" class="btn btn-outline-success btn-sm" (click)="loadEquipment()" [disabled]="loadingEquipment()">Refresh</button>
+      </div>
+
+      <div *ngIf="!loadingEquipment()" class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 small text-muted" data-testid="verification-summary">
+        <div>
+          Showing <strong class="text-dark">{{filteredEquipment().length}}</strong> of <strong class="text-dark">{{equipmentTotalCount()}}</strong> matching listings
+          <span class="badge agri-chip-sage ms-1">Filter: {{statusFilter() || 'All'}}</span>
+          <span class="ms-2">Pending: <strong class="text-dark">{{dashPendingCount()}}</strong></span>
+          <span class="ms-2">Approved: <strong class="text-dark">{{approvedCount()}}</strong></span>
+          <span class="ms-2">Rejected: <strong class="text-dark">{{rejectedCount()}}</strong></span>
+          <span class="ms-2">Archived: <strong class="text-dark">{{archivedCount()}}</strong></span>
+        </div>
+        <div class="d-flex gap-2" *ngIf="statusFilter()">
+          <button *ngIf="statusFilter() !== 'Pending' && dashPendingCount() > 0" type="button" class="btn btn-link btn-sm p-0 text-success fw-semibold" (click)="setEquipmentStatusFilter('Pending')">View Pending ({{dashPendingCount()}})</button>
+          <button type="button" class="btn btn-link btn-sm p-0 text-secondary" (click)="setEquipmentStatusFilter('')">Clear filter</button>
+        </div>
       </div>
 
       <div *ngIf="loadingEquipment()" class="text-center py-4">
@@ -97,47 +281,400 @@
 
       <div *ngIf="!loadingEquipment()" class="card overflow-hidden">
         <div class="table-responsive">
-          <table class="table align-middle mb-0">
-            <thead><tr><th>Equipment</th><th>Owner</th><th>District · Rent</th><th>Status</th><th>Verification notes</th><th>Actions</th></tr></thead>
+          <table class="table align-middle mb-0 admin-verification-table" data-testid="admin-verification-table">
+            <thead>
+              <tr>
+                <th scope="col" class="admin-ver-col-eq">Equipment</th>
+                <th scope="col" class="admin-ver-col-owner">Owner</th>
+                <th scope="col" class="admin-ver-col-meta">District · Rent</th>
+                <th scope="col" class="admin-ver-col-date d-none d-xl-table-cell">Submitted (UTC)</th>
+                <th scope="col" class="admin-ver-col-status">Status</th>
+                <th scope="col" class="admin-ver-col-notes">Notes</th>
+                <th scope="col" class="admin-ver-col-actions">Actions</th>
+              </tr>
+            </thead>
             <tbody>
               @for (e of filteredEquipment(); track e.id) {
                 <tr>
-                  <td><strong>{{e.name}}</strong><div class="small text-muted">{{e.category}}</div></td>
-                  <td>{{e.ownerName}}</td>
-                  <td>{{e.district}} · ₹{{e.baseRent}}/day</td>
-                  <td><span class="badge agri-chip-sage">{{e.status}}</span></td>
-                  <td><input class="form-control form-control-sm" [(ngModel)]="verificationNotes[e.id]" [placeholder]="e.verificationNotes || 'Optional review note'"></td>
+                  <td class="admin-ver-col-eq">
+                    <div class="d-flex align-items-center gap-2">
+                      @if (!failedThumbKeys().has('eq-' + e.id)) {
+                        <img [src]="resolveDisplayPhoto(e.image, e.category, e.name, true)" alt="" aria-hidden="true" class="admin-eq-thumb" loading="lazy" (error)="onThumbImageError($event, 'eq-' + e.id, e.category, e.name)">
+                      } @else {
+                        <span class="admin-eq-thumb-placeholder" aria-hidden="true"><i class="bi {{ resolveCategoryIcon(e.category, e.name) }}"></i></span>
+                      }
+                      <div class="min-w-0">
+                        <strong class="d-block admin-ver-eq-name">{{e.name}}</strong>
+                        <div class="small text-muted">{{e.category}}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="small">
+                    <div>{{e.ownerName}}</div>
+                    <div class="d-xl-none text-muted mt-1">{{e.createdAt ? (e.createdAt | date:'dd MMM yyyy':'UTC') + ' UTC' : '—'}}</div>
+                  </td>
+                  <td class="agri-num small">
+                    <div>{{e.district}} · ₹{{formatInr(e.baseRent)}}/{{e.rentalUnit === 'Hourly' ? 'hr' : 'day'}}</div>
+                    <span *ngIf="!isApDistrict(e.district)" class="badge agri-chip-gold mt-1">Legacy non-AP</span>
+                  </td>
+                  <td class="small text-nowrap d-none d-xl-table-cell">{{e.createdAt ? (e.createdAt | date:'dd MMM yyyy':'UTC') : '—'}}</td>
+                  <td class="text-nowrap"><span [class]="statusClass(e.status)">{{e.status}}</span></td>
                   <td>
-                    <div class="d-flex gap-1">
-                      <button type="button" class="btn btn-sm btn-success" [disabled]="busyEquipmentId()===e.id || e.status==='Archived'" (click)="verify(e,'Approved')">Approve</button>
-                      <button type="button" class="btn btn-sm btn-danger" [disabled]="busyEquipmentId()===e.id || e.status==='Archived'" (click)="verify(e,'Rejected')">Reject</button>
+                    <input
+                      *ngIf="e.status !== 'Archived'; else archivedNoteCell"
+                      class="form-control form-control-sm admin-note-input"
+                      [(ngModel)]="verificationNotes[e.id]"
+                      [placeholder]="e.verificationNotes || 'Optional note'"
+                      [attr.aria-label]="'Verification note for ' + e.name">
+                    <ng-template #archivedNoteCell>
+                      <span class="small text-muted">{{e.verificationNotes || '—'}}</span>
+                    </ng-template>
+                  </td>
+                  <td class="admin-ver-col-actions">
+                    <div *ngIf="e.status !== 'Archived'; else archivedActionCell" class="d-flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-success"
+                        [disabled]="busyEquipmentId()===e.id || e.status==='Approved'"
+                        [title]="e.status==='Approved' ? 'Already approved' : 'Approve listing'"
+                        (click)="confirmVerify(e,'Approved')">Approve</button>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-danger"
+                        [disabled]="busyEquipmentId()===e.id || e.status==='Rejected'"
+                        [title]="e.status==='Rejected' ? 'Already rejected' : 'Reject listing'"
+                        (click)="confirmVerify(e,'Rejected')">Reject</button>
+                    </div>
+                    <ng-template #archivedActionCell>
+                      <span class="badge bg-secondary-subtle text-secondary text-nowrap" data-testid="archived-readonly-badge">Read-only</span>
+                    </ng-template>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7" class="text-center p-4 text-muted">
+                    {{equipmentTotalCount() === 0 && !statusFilter() ? 'No equipment listings have been submitted yet.' : 'No equipment listings match the selected filter.'}}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-3 border-top small" data-testid="verification-pagination">
+          <div class="d-flex align-items-center gap-2 text-muted">
+            <span>Page <strong class="text-dark">{{equipmentPage()}}</strong> of <strong class="text-dark">{{equipmentTotalPages()}}</strong> ({{equipmentTotalCount()}} total)</span>
+            <label class="d-inline-flex align-items-center gap-1 mb-0">
+              <span>Rows:</span>
+              <select class="form-select form-select-sm w-auto" [ngModel]="equipmentPageSize()" (ngModelChange)="setEquipmentPageSize($event)" aria-label="Verification rows per page">
+                @for (sz of pageSizeOptions; track sz) {
+                  <option [ngValue]="sz">{{sz}}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <div class="d-flex gap-1">
+            <button type="button" class="btn btn-sm btn-outline-success" [disabled]="equipmentPage() <= 1 || loadingEquipment()" (click)="goToEquipmentPage(equipmentPage() - 1)">Previous</button>
+            <button type="button" class="btn btn-sm btn-outline-success" [disabled]="equipmentPage() >= equipmentTotalPages() || loadingEquipment()" (click)="goToEquipmentPage(equipmentPage() + 1)">Next</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="tab==='bookings'">
+      <div *ngIf="bookingsError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
+        <span><i class="bi bi-exclamation-triangle me-1"></i>{{bookingsError()}}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadBookings()">Retry</button>
+      </div>
+
+      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div class="d-flex flex-wrap gap-1" role="group" aria-label="Filter booking status">
+          <button type="button" class="btn btn-sm" [class.btn-success]="bookingStatusFilter()===''" [class.btn-outline-success]="bookingStatusFilter()!==''" [attr.aria-pressed]="bookingStatusFilter()===''" (click)="setBookingStatusFilter('')">All</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="bookingStatusFilter()==='Pending'" [class.btn-outline-success]="bookingStatusFilter()!=='Pending'" [attr.aria-pressed]="bookingStatusFilter()==='Pending'" (click)="setBookingStatusFilter('Pending')">Pending</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="bookingStatusFilter()==='Approved'" [class.btn-outline-success]="bookingStatusFilter()!=='Approved'" [attr.aria-pressed]="bookingStatusFilter()==='Approved'" (click)="setBookingStatusFilter('Approved')">Approved</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="bookingStatusFilter()==='InUse'" [class.btn-outline-success]="bookingStatusFilter()!=='InUse'" [attr.aria-pressed]="bookingStatusFilter()==='InUse'" (click)="setBookingStatusFilter('InUse')">InUse</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="bookingStatusFilter()==='Returned'" [class.btn-outline-success]="bookingStatusFilter()!=='Returned'" [attr.aria-pressed]="bookingStatusFilter()==='Returned'" (click)="setBookingStatusFilter('Returned')">Returned</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="bookingStatusFilter()==='Completed'" [class.btn-outline-success]="bookingStatusFilter()!=='Completed'" [attr.aria-pressed]="bookingStatusFilter()==='Completed'" (click)="setBookingStatusFilter('Completed')">Completed</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="bookingStatusFilter()==='Rejected'" [class.btn-outline-success]="bookingStatusFilter()!=='Rejected'" [attr.aria-pressed]="bookingStatusFilter()==='Rejected'" (click)="setBookingStatusFilter('Rejected')">Rejected</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="bookingStatusFilter()==='Cancelled'" [class.btn-outline-success]="bookingStatusFilter()!=='Cancelled'" [attr.aria-pressed]="bookingStatusFilter()==='Cancelled'" (click)="setBookingStatusFilter('Cancelled')">Cancelled</button>
+        </div>
+        <button type="button" class="btn btn-outline-success btn-sm" (click)="loadBookings()" [disabled]="loadingBookings()">Refresh bookings</button>
+      </div>
+
+      <div *ngIf="loadingBookings()" class="text-center py-4">
+        <div class="spinner-border text-success" role="status"><span class="visually-hidden">Loading platform bookings...</span></div>
+      </div>
+
+      <div *ngIf="!loadingBookings()" class="card overflow-hidden">
+        <div class="table-responsive">
+          <table class="table align-middle mb-0 admin-bookings-table" data-testid="admin-bookings-table">
+            <thead>
+              <tr>
+                <th scope="col" class="admin-col-booking">Booking / Equipment</th>
+                <th scope="col" class="admin-col-parties">Farmer / Owner</th>
+                <th scope="col" class="admin-col-dates">Rental Dates</th>
+                <th scope="col" class="admin-col-status">Status</th>
+                <th scope="col" class="text-end admin-col-total">Total Amount</th>
+                <th scope="col" class="admin-col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (b of filteredBookings(); track b.id) {
+                <tr>
+                  <td>
+                    <div class="d-flex align-items-center gap-2">
+                      @if (!failedThumbKeys().has('bk-' + b.id)) {
+                        <img
+                          [src]="resolveDisplayPhoto(b.equipmentImage, b.equipmentCategory, b.equipmentName, true)"
+                          alt=""
+                          aria-hidden="true"
+                          class="admin-eq-thumb"
+                          (error)="onThumbImageError($event, 'bk-' + b.id, b.equipmentCategory, b.equipmentName)">
+                      } @else {
+                        <span class="admin-eq-thumb-placeholder" aria-hidden="true"><i class="bi {{ resolveCategoryIcon(b.equipmentCategory, b.equipmentName) }}"></i></span>
+                      }
+                      <div class="min-w-0">
+                        <div class="fw-semibold text-dark">#{{b.id}} {{b.equipmentName}}</div>
+                        <div *ngIf="b.equipmentCategory" class="small text-muted">{{b.equipmentCategory}}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="small">
+                    <div><span class="text-muted">Farmer:</span>{{ ' ' }}<span class="fw-medium">{{b.farmerName}}</span></div>
+                    <div><span class="text-muted">Owner:</span>{{ ' ' }}<span>{{b.ownerName || 'Not available'}}</span></div>
+                  </td>
+                  <td class="small text-nowrap">
+                    <ng-container *ngIf="b.rentalUnit === 'Hourly' && b.startDateTime && b.endDateTime; else adminDailyDates">
+                      <div>{{b.startDateTime | date:'dd MMM yyyy, HH:mm':'UTC'}}</div>
+                      <div class="text-muted">to {{b.endDateTime | date:'dd MMM yyyy, HH:mm':'UTC'}} UTC</div>
+                    </ng-container>
+                    <ng-template #adminDailyDates>
+                      <div>{{b.startDate}}</div>
+                      <div class="text-muted">to {{b.endDate}}</div>
+                    </ng-template>
+                    <div class="text-muted fw-medium mt-1">{{b.durationUnits ?? b.days}} {{b.rentalUnit === 'Hourly' ? 'hr(s)' : 'day(s)'}}</div>
+                  </td>
+                  <td class="text-nowrap"><span [class]="statusClass(b.status)">{{b.status}}</span></td>
+                  <td class="text-end fw-semibold agri-num text-nowrap">₹{{formatInr(b.total)}}</td>
+                  <td>
+                    <div class="d-flex flex-column gap-1 align-items-start">
+                      <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-sm btn-outline-success" (click)="viewAdminBooking(b)">
+                          {{selectedAdminBooking()?.id === b.id ? 'Hide' : 'Details'}}
+                        </button>
+                        <button *ngIf="b.status==='Pending' || b.status==='Approved'" type="button" class="btn btn-sm btn-outline-danger" [disabled]="busyBookingId()===b.id" (click)="confirmCancelAdminBooking(b)">Cancel</button>
+                      </div>
+                      <input
+                        *ngIf="b.status==='Pending' || b.status==='Approved'"
+                        class="form-control form-control-sm admin-cancel-note"
+                        [(ngModel)]="bookingCancelReasonById[b.id]"
+                        [attr.aria-label]="'Cancellation note for booking #' + b.id"
+                        placeholder="Admin cancel note">
                     </div>
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="6" class="text-center p-4 text-muted">No equipment listings match this filter.</td></tr>
+                <tr>
+                  <td colspan="6" class="text-center p-4 text-muted">
+                    {{bookingsTotalCount() === 0 && !bookingStatusFilter() ? 'No platform bookings have been recorded yet.' : 'No platform bookings match the selected filter.'}}
+                  </td>
+                </tr>
               }
             </tbody>
           </table>
+        </div>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-3 border-top small" data-testid="bookings-pagination">
+          <div class="d-flex align-items-center gap-2 text-muted">
+            <span>Page <strong class="text-dark">{{bookingsPage()}}</strong> of <strong class="text-dark">{{bookingsTotalPages()}}</strong> ({{bookingsTotalCount()}} total)</span>
+            <label class="d-inline-flex align-items-center gap-1 mb-0">
+              <span>Rows:</span>
+              <select class="form-select form-select-sm w-auto" [ngModel]="bookingsPageSize()" (ngModelChange)="setBookingsPageSize($event)" aria-label="Bookings rows per page">
+                @for (sz of pageSizeOptions; track sz) {
+                  <option [ngValue]="sz">{{sz}}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <div class="d-flex gap-1">
+            <button type="button" class="btn btn-sm btn-outline-success" [disabled]="bookingsPage() <= 1 || loadingBookings()" (click)="goToBookingsPage(bookingsPage() - 1)">Previous</button>
+            <button type="button" class="btn btn-sm btn-outline-success" [disabled]="bookingsPage() >= bookingsTotalPages() || loadingBookings()" (click)="goToBookingsPage(bookingsPage() + 1)">Next</button>
+          </div>
+        </div>
+      </div>
+
+      <div *ngIf="selectedAdminBooking() as detail" class="card p-4 mt-3" style="background-color:var(--agri-ivory)">
+        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+          <h6 class="mb-0">Booking #{{detail.id}} — {{detail.equipmentName}} ({{detail.status}})</h6>
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="selectedAdminBooking.set(null)">Close</button>
+        </div>
+        <div class="row g-3 small">
+          <div class="col-md-6">
+            <div><strong>Base Rent:</strong> ₹{{formatInr(detail.baseRent)}} · <strong>Operator:</strong> ₹{{formatInr(detail.operatorFee)}} · <strong>Deposit:</strong> ₹{{formatInr(detail.deposit)}}</div>
+            <div><strong>Late Fees:</strong> ₹{{formatInr(detail.additionalCharges || 0)}} · <strong>Adjustment:</strong> ₹{{formatInr(detail.adjustment || 0)}} · <strong>Total:</strong> ₹{{formatInr(detail.total)}}</div>
+            <div *ngIf="detail.createdAt" class="text-muted mt-1"><strong>Created:</strong> {{detail.createdAt | date:'dd MMM yyyy, HH:mm':'UTC'}} UTC</div>
+            <div *ngIf="detail.rejectionReason" class="text-danger mt-1">Rejection: {{detail.rejectionReason}}</div>
+            <div *ngIf="detail.cancellationReason" class="text-muted mt-1">Cancellation: {{detail.cancellationReason}}</div>
+          </div>
+          <div class="col-md-6">
+            <strong>Status timeline entries (UTC):</strong>
+            @for (h of detail.history || []; track h.id) {
+              <div class="border-bottom py-1">{{h.fromStatus ? (h.fromStatus + ' → ' + h.toStatus) : h.toStatus}} · {{h.changedByName}} ({{h.changedAt | date:'dd MMM yyyy, HH:mm':'UTC'}} UTC)</div>
+            } @empty {
+              <div class="text-muted">No status changes recorded yet.</div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="tab==='payments'">
+      <div *ngIf="paymentsError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
+        <span><i class="bi bi-exclamation-triangle me-1"></i>{{paymentsError()}}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadPayments()">Retry</button>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-sm-4">
+          <div class="agri-kpi h-100">
+            <div class="agri-kpi-head"><div class="agri-kpi-label">Transactions</div><span class="agri-kpi-icon"><i class="bi bi-receipt"></i></span></div>
+            <div class="agri-kpi-value">{{paymentsTotalCount()}}</div>
+            <div class="small text-muted">Matching simulated records</div>
+          </div>
+        </div>
+        <div class="col-sm-4">
+          <div class="agri-kpi agri-kpi--gold h-100">
+            <div class="agri-kpi-head"><div class="agri-kpi-label">Paid booking volume (page)</div><span class="agri-kpi-icon"><i class="bi bi-currency-rupee"></i></span></div>
+            <div class="agri-kpi-value text-success">₹{{formatInr(paidBookingVolume())}}</div>
+            <div class="small text-muted">Includes deposits (page rental: ₹{{formatInr(paidBookingRentalTotal())}})</div>
+          </div>
+        </div>
+        <div class="col-sm-4">
+          <div class="agri-kpi h-100">
+            <div class="agri-kpi-head"><div class="agri-kpi-label">Deposit refunds (page)</div><span class="agri-kpi-icon"><i class="bi bi-shield-check"></i></span></div>
+            <div class="agri-kpi-value">₹{{formatInr(depositRefundVolume())}}</div>
+            <div class="small text-muted">Returned deposits (not rental revenue)</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="alert alert-light border small py-2 mb-3">
+        <i class="bi bi-info-circle text-success me-1"></i>
+        <strong>Ledger notes:</strong>{{ ' ' }}<em>Paid booking volume</em>{{ ' ' }}counts Paid{{ ' ' }}<strong>Booking Payment</strong>{{ ' ' }}entries and{{ ' ' }}<strong>includes refundable security deposits</strong>.
+        <strong>Deposit Refund</strong>{{ ' ' }}and{{ ' ' }}<strong>Deposit Settlement</strong>{{ ' ' }}entries return held refundable deposits to the farmer and are{{ ' ' }}<strong>not additional rental revenue</strong>.
+        All timestamps are shown in{{ ' ' }}<strong>UTC</strong>. Records are simulated (Mock) payments.
+      </div>
+
+      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div class="d-flex flex-wrap gap-1" role="group" aria-label="Filter payment type">
+          <button type="button" class="btn btn-sm" [class.btn-success]="paymentTypeFilter()===''" [class.btn-outline-success]="paymentTypeFilter()!==''" [attr.aria-pressed]="paymentTypeFilter()===''" (click)="setPaymentTypeFilter('')">All</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="paymentTypeFilter()==='BookingPayment'" [class.btn-outline-success]="paymentTypeFilter()!=='BookingPayment'" [attr.aria-pressed]="paymentTypeFilter()==='BookingPayment'" (click)="setPaymentTypeFilter('BookingPayment')">Booking Payment</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="paymentTypeFilter()==='DepositSettlement'" [class.btn-outline-success]="paymentTypeFilter()!=='DepositSettlement'" [attr.aria-pressed]="paymentTypeFilter()==='DepositSettlement'" (click)="setPaymentTypeFilter('DepositSettlement')">Deposit Settlement</button>
+          <button type="button" class="btn btn-sm" [class.btn-success]="paymentTypeFilter()==='DepositRefund'" [class.btn-outline-success]="paymentTypeFilter()!=='DepositRefund'" [attr.aria-pressed]="paymentTypeFilter()==='DepositRefund'" (click)="setPaymentTypeFilter('DepositRefund')">Deposit Refund</button>
+        </div>
+        <button type="button" class="btn btn-outline-success btn-sm" (click)="loadPayments()" [disabled]="loadingPayments()">Refresh payments</button>
+      </div>
+
+      <div *ngIf="loadingPayments()" class="text-center py-4">
+        <div class="spinner-border text-success" role="status"><span class="visually-hidden">Loading platform payments...</span></div>
+      </div>
+
+      <div *ngIf="!loadingPayments()" class="card overflow-hidden">
+        <div class="table-responsive">
+          <table class="table align-middle mb-0 admin-payments-table" data-testid="admin-payments-table">
+            <thead>
+              <tr>
+                <th scope="col">Booking / Equipment</th>
+                <th scope="col">Ref &amp; Method</th>
+                <th scope="col">Payer</th>
+                <th scope="col">Type</th>
+                <th scope="col">Date (UTC)</th>
+                <th scope="col" class="text-end">Rental</th>
+                <th scope="col" class="text-end">Deposit</th>
+                <th scope="col" class="text-end">Transaction</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of filteredPayments(); track p.id) {
+                <tr>
+                  <td class="admin-pay-eq"><div class="fw-semibold small">#{{p.bookingId}} {{p.equipmentName}}</div></td>
+                  <td class="small">
+                    <div class="text-nowrap"><code>{{p.transactionReference}}</code> <span *ngIf="p.isMockPayment" class="badge agri-chip-sage">Mock</span></div>
+                    <div class="text-muted">{{p.method}}</div>
+                  </td>
+                  <td class="small">{{p.payerName || ('User #' + p.payerUserId)}}</td>
+                  <td class="text-nowrap"><span [class]="paymentTypeBadgeClass(p.paymentType)">{{paymentTypeLabel(p.paymentType)}}</span></td>
+                  <td class="small text-nowrap">{{p.paidAt | date:'dd MMM yyyy, HH:mm':'UTC'}} UTC</td>
+                  <td class="text-end agri-num small text-nowrap">
+                    <span *ngIf="p.paymentType==='BookingPayment'">₹{{formatInr(paymentRentalAmount(p))}}</span>
+                    <span *ngIf="p.paymentType!=='BookingPayment'" class="text-muted" title="Not rental revenue">—</span>
+                  </td>
+                  <td class="text-end agri-num small text-nowrap">
+                    <ng-container *ngIf="p.paymentType==='BookingPayment'">
+                      <div>₹{{formatInr(p.depositPortion)}}</div>
+                      <div class="text-muted">held</div>
+                    </ng-container>
+                    <ng-container *ngIf="p.paymentType==='DepositRefund'">
+                      <div>₹{{formatInr(p.amount)}}</div>
+                      <div class="text-muted">refunded</div>
+                    </ng-container>
+                    <ng-container *ngIf="p.paymentType==='DepositSettlement'">
+                      <div>₹{{formatInr(p.depositPortion)}}</div>
+                      <div class="text-muted">deducted</div>
+                    </ng-container>
+                  </td>
+                  <td class="text-end fw-semibold agri-num small text-nowrap">₹{{formatInr(p.amount)}}</td>
+                  <td class="text-nowrap"><span [class]="statusClass(p.status)">{{p.status}}</span></td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="9" class="text-center p-4 text-muted">
+                    {{paymentsTotalCount() === 0 && !paymentTypeFilter() ? 'No payment transactions have been recorded yet.' : 'No payment transactions match the selected filter.'}}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-3 border-top small" data-testid="payments-pagination">
+          <div class="d-flex align-items-center gap-2 text-muted">
+            <span>Page <strong class="text-dark">{{paymentsPage()}}</strong> of <strong class="text-dark">{{paymentsTotalPages()}}</strong> ({{paymentsTotalCount()}} total)</span>
+            <label class="d-inline-flex align-items-center gap-1 mb-0">
+              <span>Rows:</span>
+              <select class="form-select form-select-sm w-auto" [ngModel]="paymentsPageSize()" (ngModelChange)="setPaymentsPageSize($event)" aria-label="Payments rows per page">
+                @for (sz of pageSizeOptions; track sz) {
+                  <option [ngValue]="sz">{{sz}}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <div class="d-flex gap-1">
+            <button type="button" class="btn btn-sm btn-outline-success" [disabled]="paymentsPage() <= 1 || loadingPayments()" (click)="goToPaymentsPage(paymentsPage() - 1)">Previous</button>
+            <button type="button" class="btn btn-sm btn-outline-success" [disabled]="paymentsPage() >= paymentsTotalPages() || loadingPayments()" (click)="goToPaymentsPage(paymentsPage() + 1)">Next</button>
+          </div>
         </div>
       </div>
     </div>
 
     <div *ngIf="tab==='categories'" class="card p-4">
+      <div *ngIf="categoriesError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
+        <span><i class="bi bi-exclamation-triangle me-1"></i>{{categoriesError()}}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadCategories()">Retry</button>
+      </div>
+
       <h5 class="mb-3">Add category</h5>
       <div class="row g-2 mb-4">
-        <div class="col-md-4"><input class="form-control" [(ngModel)]="newCategoryName" placeholder="New category name"></div>
-        <div class="col-md-3"><input class="form-control" [(ngModel)]="newCategoryIcon" placeholder="Bootstrap icon (e.g. bi-grid)"></div>
-        <div class="col-md-3"><input class="form-control" [(ngModel)]="newCategoryDescription" placeholder="Description (optional)"></div>
+        <div class="col-md-4"><input class="form-control" [(ngModel)]="newCategoryName" placeholder="New category name" aria-label="New category name"></div>
+        <div class="col-md-3"><input class="form-control" [(ngModel)]="newCategoryIcon" placeholder="Bootstrap icon (e.g. bi-grid)" aria-label="New category icon"></div>
+        <div class="col-md-3"><input class="form-control" [(ngModel)]="newCategoryDescription" placeholder="Description (optional)" aria-label="New category description"></div>
         <div class="col-md-2"><button type="button" class="btn btn-success w-100" [disabled]="savingCategory()" (click)="addCategory()">Add category</button></div>
       </div>
 
       <div *ngIf="editingCategory" class="card p-3 mb-4" style="background-color:var(--agri-ivory)">
         <h6>Edit category</h6>
         <div class="row g-2 align-items-center">
-          <div class="col-md-3"><input class="form-control" [(ngModel)]="editingCategory.name" placeholder="Category name"></div>
-          <div class="col-md-3"><input class="form-control" [(ngModel)]="editingCategory.icon" placeholder="Icon"></div>
-          <div class="col-md-3"><input class="form-control" [(ngModel)]="editingCategory.description" placeholder="Description"></div>
+          <div class="col-md-3"><input class="form-control" [(ngModel)]="editingCategory.name" placeholder="Category name" aria-label="Edit category name"></div>
+          <div class="col-md-3"><input class="form-control" [(ngModel)]="editingCategory.icon" placeholder="Icon" aria-label="Edit category icon"></div>
+          <div class="col-md-3"><input class="form-control" [(ngModel)]="editingCategory.description" placeholder="Description" aria-label="Edit category description"></div>
           <div class="col-md-1">
             <div class="form-check">
               <input class="form-check-input" type="checkbox" id="catActive" [(ngModel)]="editingCategory.isActive">
@@ -145,9 +682,13 @@
             </div>
           </div>
           <div class="col-md-2 d-flex gap-1">
-            <button type="button" class="btn btn-sm btn-success" [disabled]="savingCategory()" (click)="saveCategoryEdit()">Save</button>
+            <button type="button" class="btn btn-sm btn-success" [disabled]="savingCategory()" (click)="confirmSaveCategoryEdit()">Save</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" (click)="editingCategory=null">Cancel</button>
           </div>
+        </div>
+        <div *ngIf="!editingCategory.isActive && editingCategoryActiveDependents() > 0" class="small text-danger mt-2">
+          <i class="bi bi-shield-exclamation me-1"></i>
+          Deactivation blocked: {{editingCategoryActiveDependents()}} non-archived equipment {{editingCategoryActiveDependents() === 1 ? 'listing depends' : 'listings depend'}} on this category.
         </div>
       </div>
 
@@ -157,28 +698,46 @@
 
       <div *ngIf="!loadingCategories()" class="row g-3">
         @for (c of categories(); track c.id) {
-          <div class="col-md-4">
-            <div class="border rounded p-3 d-flex justify-content-between align-items-start gap-2 h-100" style="border-color:var(--agri-border)!important">
-              <div>
-                <div><i class="bi {{c.icon}} text-success"></i> <strong>{{c.name}}</strong> <span class="badge ms-1" [class.bg-success-subtle]="c.isActive!==false" [class.text-success]="c.isActive!==false" [class.bg-secondary-subtle]="c.isActive===false" [class.text-secondary]="c.isActive===false">{{c.isActive===false?'Inactive':'Active'}}</span></div>
-                <div class="small text-muted">{{c.count}} approved listings</div>
-                <div *ngIf="c.description" class="small text-muted mt-1">{{c.description}}</div>
+          <div class="col-md-6 col-xl-4">
+            <div class="border rounded p-3 d-flex justify-content-between align-items-start gap-2 h-100" style="border-color:var(--agri-border)!important;background-color:var(--agri-bg)">
+              <div class="min-w-0">
+                <div>
+                  <i class="bi {{c.icon}} text-success"></i>{{ ' ' }}<strong>{{c.name}}</strong>
+                  <span class="badge ms-1" [class.bg-success-subtle]="c.isActive!==false" [class.text-success]="c.isActive!==false" [class.bg-secondary-subtle]="c.isActive===false" [class.text-secondary]="c.isActive===false">{{c.isActive===false?'Inactive':'Active'}}</span>
+                </div>
+                <div class="small text-muted mt-1">{{listingCountLabel(c.approvedCount ?? c.count)}}<span *ngIf="c.approvedCount !== undefined && c.count !== c.approvedCount"> ({{c.count}} available)</span></div>
+                <div *ngIf="c.approvedCount !== undefined || c.pendingCount !== undefined || c.rejectedCount !== undefined || c.archivedCount !== undefined" class="d-flex flex-wrap gap-1 mt-2 small">
+                  <span class="badge bg-success-subtle text-success">Approved: {{c.approvedCount ?? c.count}}</span>
+                  <span class="badge bg-warning-subtle text-warning-emphasis">Pending: {{c.pendingCount ?? 0}}</span>
+                  <span class="badge bg-danger-subtle text-danger">Rejected: {{c.rejectedCount ?? 0}}</span>
+                  <span class="badge bg-secondary-subtle text-secondary">Archived: {{c.archivedCount ?? 0}}</span>
+                </div>
+                <div *ngIf="c.description" class="small text-muted mt-2">{{c.description}}</div>
               </div>
-              <button type="button" class="btn btn-sm btn-outline-success" (click)="startEditCategory(c)">Edit</button>
+              <button type="button" class="btn btn-sm btn-outline-success flex-shrink-0" (click)="startEditCategory(c)">Edit</button>
             </div>
+          </div>
+        } @empty {
+          <div class="col-12">
+            <div class="agri-card-subtle p-4 text-center text-muted small">No equipment categories have been created yet.</div>
           </div>
         }
       </div>
     </div>
 
     <div *ngIf="tab==='disputes'">
+      <div *ngIf="disputesError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
+        <span><i class="bi bi-exclamation-triangle me-1"></i>{{disputesError()}}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadDisputes()">Retry</button>
+      </div>
+
       <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <div class="btn-group btn-group-sm" role="group" aria-label="Filter dispute status">
-          <button type="button" class="btn" [class.btn-success]="disputeStatusFilter()===''" [class.btn-outline-success]="disputeStatusFilter()!==''" (click)="disputeStatusFilter.set('')">All</button>
-          <button type="button" class="btn" [class.btn-success]="disputeStatusFilter()==='Open'" [class.btn-outline-success]="disputeStatusFilter()!=='Open'" (click)="disputeStatusFilter.set('Open')">Open</button>
-          <button type="button" class="btn" [class.btn-success]="disputeStatusFilter()==='UnderReview'" [class.btn-outline-success]="disputeStatusFilter()!=='UnderReview'" (click)="disputeStatusFilter.set('UnderReview')">UnderReview</button>
-          <button type="button" class="btn" [class.btn-success]="disputeStatusFilter()==='Resolved'" [class.btn-outline-success]="disputeStatusFilter()!=='Resolved'" (click)="disputeStatusFilter.set('Resolved')">Resolved</button>
-          <button type="button" class="btn" [class.btn-success]="disputeStatusFilter()==='Dismissed'" [class.btn-outline-success]="disputeStatusFilter()!=='Dismissed'" (click)="disputeStatusFilter.set('Dismissed')">Dismissed</button>
+        <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Filter dispute status">
+          <button type="button" class="btn" [class.btn-success]="disputeStatusFilter()===''" [class.btn-outline-success]="disputeStatusFilter()!==''" [attr.aria-pressed]="disputeStatusFilter()===''" (click)="disputeStatusFilter.set('')">All</button>
+          <button type="button" class="btn" [class.btn-success]="disputeStatusFilter()==='Open'" [class.btn-outline-success]="disputeStatusFilter()!=='Open'" [attr.aria-pressed]="disputeStatusFilter()==='Open'" (click)="disputeStatusFilter.set('Open')">Open</button>
+          <button type="button" class="btn" [class.btn-success]="disputeStatusFilter()==='UnderReview'" [class.btn-outline-success]="disputeStatusFilter()!=='UnderReview'" [attr.aria-pressed]="disputeStatusFilter()==='UnderReview'" (click)="disputeStatusFilter.set('UnderReview')">In Review</button>
+          <button type="button" class="btn" [class.btn-success]="disputeStatusFilter()==='Resolved'" [class.btn-outline-success]="disputeStatusFilter()!=='Resolved'" [attr.aria-pressed]="disputeStatusFilter()==='Resolved'" (click)="disputeStatusFilter.set('Resolved')">Resolved</button>
+          <button type="button" class="btn" [class.btn-success]="disputeStatusFilter()==='Dismissed'" [class.btn-outline-success]="disputeStatusFilter()!=='Dismissed'" [attr.aria-pressed]="disputeStatusFilter()==='Dismissed'" (click)="disputeStatusFilter.set('Dismissed')">Dismissed</button>
         </div>
         <button type="button" class="btn btn-outline-success btn-sm" (click)="loadDisputes()" [disabled]="loadingDisputes()">Refresh</button>
       </div>
@@ -189,33 +748,53 @@
 
       <div *ngIf="!loadingDisputes()" class="card overflow-hidden">
         <div class="table-responsive">
-          <table class="table align-middle mb-0">
-            <thead><tr><th>ID</th><th>Booking &amp; Equipment</th><th>Raised by</th><th>Reason</th><th>Status</th><th>Resolution notes</th><th>Actions</th></tr></thead>
+          <table class="table align-middle mb-0 admin-disputes-table" data-testid="admin-disputes-table">
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Booking &amp; Equipment</th>
+                <th scope="col">Farmer / Owner</th>
+                <th scope="col">Reason</th>
+                <th scope="col">Created (UTC)</th>
+                <th scope="col">Status</th>
+                <th scope="col">Resolution notes</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
             <tbody>
               @for (d of filteredDisputes(); track d.id) {
                 <tr>
-                  <td>#{{d.id}}</td>
+                  <td class="text-nowrap">#{{d.id}}</td>
                   <td>#{{d.bookingId}} {{d.equipmentName}}</td>
-                  <td>{{d.raisedByName}}</td>
+                  <td class="small">
+                    <div><span class="text-muted">Farmer:</span>{{ ' ' }}<span class="fw-medium">{{d.farmerName || 'Not available'}}</span></div>
+                    <div><span class="text-muted">Owner:</span>{{ ' ' }}<span>{{d.ownerName || 'Not available'}}</span></div>
+                    <div class="text-muted">Raised by: {{d.raisedByName}}</div>
+                  </td>
                   <td>
                     <div>{{d.reason}}</div>
                     <button type="button" class="btn btn-link btn-sm p-0" (click)="viewDispute(d)">{{selectedDispute()?.id === d.id ? 'Hide details' : 'Details'}}</button>
                   </td>
+                  <td class="small text-nowrap">{{d.createdAt | date:'dd MMM yyyy, HH:mm':'UTC'}} UTC</td>
                   <td>
                     <select class="form-select form-select-sm" [(ngModel)]="disputeStatusById[d.id]" aria-label="Dispute status">
                       <option value="Open">Open</option>
-                      <option value="UnderReview">UnderReview</option>
+                      <option value="UnderReview">In Review</option>
                       <option value="Resolved">Resolved</option>
                       <option value="Dismissed">Dismissed</option>
                     </select>
                   </td>
-                  <td><input class="form-control form-control-sm" [(ngModel)]="disputeNotesById[d.id]" placeholder="Resolution notes"></td>
+                  <td><input class="form-control form-control-sm" [(ngModel)]="disputeNotesById[d.id]" placeholder="Resolution notes" [attr.aria-label]="'Resolution notes for dispute #' + d.id"></td>
                   <td>
-                    <button type="button" class="btn btn-sm btn-outline-success" [disabled]="busyDisputeId()===d.id" (click)="updateDispute(d)">Update</button>
+                    <button type="button" class="btn btn-sm btn-outline-success" [disabled]="busyDisputeId()===d.id" (click)="confirmUpdateDispute(d)">Update</button>
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="7" class="text-center p-4 text-muted">No disputes match this filter.</td></tr>
+                <tr>
+                  <td colspan="8" class="text-center p-4 text-muted" data-testid="disputes-empty-state">
+                    {{disputes().length === 0 ? 'No disputes have been raised yet.' : 'No disputes match the selected filter.'}}
+                  </td>
+                </tr>
               }
             </tbody>
           </table>
@@ -224,10 +803,15 @@
 
       <div *ngIf="selectedDispute() as disp" class="card p-3 mt-3 small" style="background-color:var(--agri-ivory)">
         <div class="d-flex justify-content-between align-items-center mb-2">
-          <h6 class="mb-0">Dispute #{{disp.id}} — {{disp.equipmentName}} ({{disp.status}})</h6>
+          <h6 class="mb-0">Dispute #{{disp.id}} — {{disp.equipmentName}} ({{disputeStatusLabel(disp.status)}})</h6>
           <button type="button" class="btn btn-sm btn-outline-secondary" (click)="selectedDispute.set(null)">Close</button>
         </div>
-        <div><strong>Raised by:</strong> {{disp.raisedByName}} · <strong>Created:</strong> {{disp.createdAt | date:'medium'}}</div>
+        <div>
+          <strong>Farmer:</strong> {{disp.farmerName || 'Not available'}} ·
+          <strong>Owner:</strong> {{disp.ownerName || 'Not available'}} ·
+          <strong>Raised by:</strong> {{disp.raisedByName}} ·
+          <strong>Created:</strong> {{disp.createdAt | date:'dd MMM yyyy, HH:mm':'UTC'}} UTC
+        </div>
         <div class="mt-1"><strong>Reason:</strong> {{disp.reason}}</div>
         <div *ngIf="disp.evidenceUrls.length > 0" class="mt-1">
           <strong>Evidence URLs:</strong>
@@ -235,43 +819,116 @@
             <a class="me-2" [href]="url" target="_blank" rel="noopener noreferrer">{{url}}</a>
           }
         </div>
-        <div *ngIf="disp.resolvedAt" class="mt-1"><strong>Resolved:</strong> {{disp.resolvedAt | date:'medium'}} by {{disp.resolvedByName || 'Admin'}} — {{disp.resolutionNotes}}</div>
+        <div *ngIf="disp.resolvedAt" class="mt-1"><strong>Resolved:</strong> {{disp.resolvedAt | date:'dd MMM yyyy, HH:mm':'UTC'}} UTC by {{disp.resolvedByName || 'Admin'}} — {{disp.resolutionNotes}}</div>
       </div>
     </div>
 
     <div *ngIf="tab==='analytics'">
-      <div *ngIf="dashboard() as dash" class="row g-3">
+      <div *ngIf="dashboardError()" class="alert alert-danger py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
+        <span><i class="bi bi-exclamation-triangle me-1"></i>{{dashboardError()}}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadDashboard()">Retry</button>
+      </div>
+      <div *ngIf="loadingDashboard()" class="text-center py-4">
+        <div class="spinner-border text-success" role="status"><span class="visually-hidden">Loading analytics...</span></div>
+      </div>
+      <div *ngIf="!loadingDashboard() && dashboard() as dash" class="row g-3">
         <div class="col-lg-7">
           <div class="card p-4 h-100">
-            <h5 class="mb-3">District-wise utilization &amp; revenue</h5>
+            <h5 class="mb-2">District-wise utilization &amp; revenue</h5>
+            <p class="small text-muted mb-1">
+              Showing <strong>{{trackedApDistricts().length}}</strong> of 28 AP districts with non-archived listings or matching bookings<span *ngIf="trackedLegacyDistricts().length > 0"> plus <strong>{{trackedLegacyDistricts().length}}</strong> legacy non-AP district(s) ({{legacyDistrictNames()}})</span>.
+            </p>
+            <p class="small text-muted mb-3" title="Utilization is capped at 100% and evaluates to 0% if a district has zero non-archived listings.">
+              <i class="bi bi-calculator me-1"></i><strong>Utilization formula:</strong> booked days ÷ (listings × {{dashWindowDays()}}-day window) × 100% (capped at 100%; 0% when no listings).
+              <strong>Bookings</strong> counts all statuses, whereas <strong>utilization %</strong> counts only <em>Approved, InUse, Returned,</em> and <em>Completed</em> bookings, and <strong>revenue</strong> counts only <em>InUse, Returned,</em> and <em>Completed</em> bookings (excluding refundable deposits).
+              A district can show bookings with 0% utilization and ₹0 revenue when those bookings are still <em>Pending</em>, <em>Rejected</em>, or <em>Cancelled</em>.
+            </p>
             @for (d of dash.districtUtilization; track d.district) {
-              <div class="d-flex justify-content-between small mt-2">
-                <strong>{{d.district}} ({{d.equipmentCount}} listings · {{d.bookingCount}} bookings)</strong>
-                <span>{{d.utilizationPercentage}}% · ₹{{d.revenue}}</span>
+              <div class="d-flex justify-content-between small mt-2 flex-wrap gap-1">
+                <strong>
+                  {{d.district}}
+                  <span *ngIf="!isApDistrict(d.district)" class="badge agri-chip-gold ms-1">Legacy non-AP</span>
+                  <span class="text-muted fw-normal">({{d.equipmentCount}} {{d.equipmentCount === 1 ? 'listing' : 'listings'}} · {{d.bookingCount}} {{d.bookingCount === 1 ? 'booking' : 'bookings'}})</span>
+                </strong>
+                <span class="agri-num">{{d.utilizationPercentage}}% · ₹{{formatInr(d.revenue)}}</span>
               </div>
-              <div class="progress mb-2"><div class="progress-bar bg-success" [style.width.%]="d.utilizationPercentage"></div></div>
+              <div class="progress admin-progress mb-2" [title]="d.district + ' utilization: ' + d.utilizationPercentage + '%'">
+                <div class="progress-bar bg-success" role="progressbar" [style.width.%]="d.utilizationPercentage" [attr.aria-valuenow]="d.utilizationPercentage" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="d.district + ' utilization percentage'"></div>
+              </div>
             } @empty {
-              <div class="text-muted small py-2">No district utilization records yet.</div>
+              <div class="text-muted small py-2">No district utilization records match the selected filter.</div>
             }
           </div>
         </div>
         <div class="col-lg-5">
           <div class="card p-4 h-100">
-            <h5 class="mb-3">Category listing breakdown</h5>
-            <table class="table table-sm mb-3">
-              <thead><tr><th>Category</th><th>Status</th><th class="text-end">Approved listings</th></tr></thead>
-              <tbody>
-                @for (c of categories(); track c.id) {
-                  <tr><td>{{c.name}}</td><td>{{c.isActive===false?'Inactive':'Active'}}</td><td class="text-end">{{c.count}}</td></tr>
-                }
-              </tbody>
-            </table>
-            <h6>Revenue &amp; Dispute Summary</h6>
-            <div class="small text-muted">Gross volume: ₹{{dash.grossPaymentVolume}} · Rental revenue: ₹{{dash.rentalRevenue}}</div>
-            <div class="small text-muted">Disputes: {{dash.openDisputes}} open · {{dash.resolvedDisputes}} resolved</div>
+            <h5 class="mb-3">Revenue &amp; Dispute Summary</h5>
+            <div class="agri-card-subtle p-3 small">
+              <div><strong>Rental revenue (rental-date basis, excl. deposits):</strong> ₹{{formatInr(dash.rentalRevenue)}}</div>
+              <div class="text-muted mb-2">Earned rent, operator fees, late fees &amp; adjustments from InUse/Returned/Completed bookings.</div>
+              <div><strong>Gross paid volume (payment-date basis, incl. deposits):</strong> ₹{{formatInr(dash.grossPaymentVolume)}}</div>
+              <div class="text-muted mb-2">Total Paid BookingPayment transactions recorded within the UTC payment date range.</div>
+              <div><strong>Disputes (created-date basis, UTC):</strong> {{dash.openDisputes}} open · {{dash.resolvedDisputes}} resolved</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-12">
+          <div class="card p-4">
+            <h5 class="mb-2">Category listing breakdown</h5>
+            <p class="small text-muted mb-3">Platform-wide counts by verification status (not affected by date or district filters).</p>
+            <div class="table-responsive">
+              <table class="table table-sm mb-0 align-middle">
+                <thead>
+                  <tr>
+                    <th scope="col">Category</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-end" title="Approved listings">Approved</th>
+                    <th scope="col" class="text-end">Pending</th>
+                    <th scope="col" class="text-end">Rejected</th>
+                    <th scope="col" class="text-end">Archived</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (c of categories(); track c.id) {
+                    <tr>
+                      <td class="fw-medium">{{c.name}}</td>
+                      <td><span [class]="statusClass(c.isActive===false?'Archived':'Approved')">{{c.isActive===false?'Inactive':'Active'}}</span></td>
+                      <td class="text-end agri-num">{{c.approvedCount ?? c.count}}</td>
+                      <td class="text-end agri-num">{{c.pendingCount ?? 0}}</td>
+                      <td class="text-end agri-num">{{c.rejectedCount ?? 0}}</td>
+                      <td class="text-end agri-num">{{c.archivedCount ?? 0}}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="6" class="text-center text-muted small py-3">No categories configured yet.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
     </div>
   </main>
+</div>
+
+<div *ngIf="pendingConfirm() as confirm" class="admin-confirm-backdrop" role="presentation" (click)="cancelConfirmation()">
+  <div class="admin-confirm-dialog card shadow-lg p-4" role="dialog" aria-modal="true" aria-labelledby="adminConfirmTitle" (click)="$event.stopPropagation()">
+    <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
+      <h5 id="adminConfirmTitle" class="mb-0">{{confirm.title}}</h5>
+      <button type="button" class="btn btn-sm btn-link text-secondary p-1 lh-1" aria-label="Close confirmation dialog" [disabled]="isAnyConfirmBusy()" (click)="cancelConfirmation()"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <p class="mb-2">{{confirm.message}}</p>
+    <p *ngIf="confirm.detail" class="small text-muted mb-3">{{confirm.detail}}</p>
+    <div class="d-flex justify-content-end gap-2 mt-3">
+      <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="isAnyConfirmBusy()" (click)="cancelConfirmation()">Cancel</button>
+      <button
+        type="button"
+        class="btn btn-sm"
+        [class.btn-success]="confirm.confirmVariant==='success'"
+        [class.btn-danger]="confirm.confirmVariant==='danger'"
+        [class.btn-warning]="confirm.confirmVariant==='warning'"
+        [disabled]="isAnyConfirmBusy()"
+        (click)="executeConfirmation()">{{confirm.confirmLabel}}</button>
+    </div>
+  </div>
 </div>

@@ -1,59 +1,35 @@
-# AgriculturalEquipmentUi
+# AgriShare — Angular 22 Frontend UI
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.1.
+Single-page application for the **Agricultural Equipment Sharing Platform (AgriShare)** built with **Angular 22**, **TypeScript**, **HTML5**, **SCSS**, **Bootstrap 5** (`^5.3.9`), and **Bootstrap Icons** (`^1.13.2`).
 
-## Development server
+## Features & Architecture
 
-To start a local development server, run:
+- **Lazy-Loaded Standalone Routes (`src/app/app.routes.ts`):**
+  - Public: `/` (`Home`), `/equipment` (`Catalog`), `/equipment/:id` (`EquipmentDetail`), `/login` & `/register` (`Auth`)
+  - Protected (`authGuard` / `roleGuard`): `/profile` (`Profile`), `/farmer` (`Farmer`), `/owner` (`Owner`), `/admin` (`Admin`)
+- **Theme & Bundle Optimization (`angular.json`, `src/styles.scss`):**
+  - Compiled via a single SCSS entry point (`src/styles.scss`) using Bootstrap 5 Sass theme variables (`#174C3A` Forest Green, `#103629` Deep Green, `#E5B54A` Gold, `#F7F8F5` background) with `$enable-dark-mode: false` and unused overlay widgets omitted while retaining Bootstrap 5 utilities and responsive grid.
+  - Emits modern `WOFF2` Bootstrap Icons (`134 kB`) with all icon classes available; mobile navigation collapse (`Navbar`) runs natively via Angular signals (`menuOpen`), removing `bootstrap.bundle.min.js`.
+- **Canonical Regional Dataset:** Shared 28 Andhra Pradesh districts in `src/app/constants/districts.ts` (`ANDHRA_PRADESH_DISTRICTS`).
+- **API Integration:** Connects via `HttpClient` + `jwtInterceptor` (`src/environments/environment.ts`) to `http://127.0.0.1:5097`.
 
-```bash
-ng serve
+## Prerequisites & Commands
+
+Ensure the `.NET 10` backend API is running at `http://127.0.0.1:5097`.
+
+```powershell
+cd frontend/agricultural-equipment-ui
+npm install
+npm start                             # Dev server at http://localhost:4200
+npx tsc -p tsconfig.app.json --noEmit # TypeScript app check
+npx tsc -p tsconfig.spec.json --noEmit # TypeScript spec check
+npm run build                         # Production bundle in dist/
+npm test -- --watch=false             # Vitest unit tests
+npx playwright test --workers=1 --reporter=list # Playwright E2E suite
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+## Documentation Links
 
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+- Full SRS: [../../SRS.md](../../SRS.md)
+- Root project guide: [../../README.md](../../README.md)
+- Backend API documentation: [../../backend/README.md](../../backend/README.md)

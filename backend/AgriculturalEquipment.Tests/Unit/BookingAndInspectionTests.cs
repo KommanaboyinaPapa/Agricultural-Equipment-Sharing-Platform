@@ -153,11 +153,24 @@ public class BookingAndInspectionTests
         });
         Assert.Equal("Return", returnLog.InspectionType);
 
-        var completed = await bookings.CompleteAsync(booking.Id, owner.Id, UserRole.Owner);
+        // Cannot manually complete before final payment settlement (FR-15)
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            bookings.CompleteAsync(booking.Id, owner.Id, UserRole.Owner));
+
+        var payments = new PaymentService(db.UnitOfWork);
+        await payments.InitiateMockPaymentAsync(farmer.Id, new InitiatePaymentRequestDto { BookingId = booking.Id, Method = "MockUPI" });
+        await payments.SettleDepositAsync(owner.Id, UserRole.Owner, new DepositSettlementRequestDto { BookingId = booking.Id });
+
+        var completed = await bookings.GetByIdAsync(booking.Id, owner.Id, UserRole.Owner);
         Assert.Equal("Completed", completed.Status);
         Assert.Equal(500m, completed.AdditionalCharges);
         Assert.Equal(200m, completed.Adjustment);
         Assert.Equal(4400m + 8000m + 700m, completed.Total);
         Assert.Equal(5, completed.History.Count); // Pending, Approved, InUse, Returned, Completed
+
+        // Repeated manual complete call is idempotent without duplicate Completed history
+        var idempotent = await bookings.CompleteAsync(booking.Id, owner.Id, UserRole.Owner);
+        Assert.Equal("Completed", idempotent.Status);
+        Assert.Equal(5, idempotent.History.Count);
     }
 }

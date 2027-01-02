@@ -7,11 +7,13 @@ public class CreateBookingRequestDto
     [Range(1, int.MaxValue)]
     public int EquipmentId { get; set; }
 
-    [Required]
-    public DateOnly StartDate { get; set; }
+    public DateOnly? StartDate { get; set; }
 
-    [Required]
-    public DateOnly EndDate { get; set; }
+    public DateOnly? EndDate { get; set; }
+
+    public DateTime? StartDateTime { get; set; }
+
+    public DateTime? EndDateTime { get; set; }
 
     public bool Operator { get; set; }
 }
@@ -32,7 +34,13 @@ public record BookingPriceBreakdownDto(
     decimal Deposit,
     decimal AdditionalCharges,
     decimal Adjustment,
-    decimal Total);
+    decimal Total,
+    string RentalUnit = "Daily",
+    decimal DurationUnits = 0m,
+    decimal RatePerUnit = 0m,
+    decimal OperatorFeePerUnit = 0m,
+    DateTime? StartDateTime = null,
+    DateTime? EndDateTime = null);
 
 public record BookingStatusHistoryDto(
     int Id,
@@ -67,4 +75,12 @@ public record BookingDto(
     HandoverLogDto? Handover,
     HandoverLogDto? ReturnInspection,
     IReadOnlyList<BookingStatusHistoryDto> History,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    string RentalUnit = "Daily",
+    decimal DurationUnits = 0m,
+    DateTime StartDateTime = default,
+    DateTime EndDateTime = default,
+    decimal RatePerUnit = 0m,
+    decimal OperatorFeePerUnit = 0m,
+    string? EquipmentImage = null,
+    string? EquipmentCategory = null);

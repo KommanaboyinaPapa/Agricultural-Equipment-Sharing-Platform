@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, catchError, finalize, map, of, tap, throwError } from 'rxjs';
+import { Observable, catchError, finalize, map, of, tap, throwError, timeout } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   ApiResponse,
@@ -31,12 +31,13 @@ export class AuthService {
 
   readonly currentUser = signal<User | null>(this.restoreSession());
 
-  initializeSession(): Observable<User | null> {
+  initializeSession(timeoutMs = 8000): Observable<User | null> {
     if (!this.getToken()) {
       return of(null);
     }
 
     return this.getMe().pipe(
+      timeout(timeoutMs),
       catchError((err: unknown) => {
         if (err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403)) {
           this.clearSession();
@@ -57,7 +58,8 @@ export class AuthService {
       password: payload.password,
       role: payload.role,
       phoneNumber: payload.phoneNumber?.trim() || null,
-      district: payload.district?.trim() || null
+      district: payload.district?.trim() || null,
+      village: payload.village?.trim() || null
     };
 
     return this.http.post<ApiResponse<AuthResponseDto>>(`${this.authUrl}/register`, requestBody).pipe(
@@ -104,7 +106,8 @@ export class AuthService {
     const requestBody: UpdateProfileRequestDto = {
       fullName: payload.fullName.trim(),
       phoneNumber: payload.phoneNumber?.trim() || null,
-      district: payload.district?.trim() || null
+      district: payload.district?.trim() || null,
+      village: payload.village?.trim() || null
     };
 
     return this.http.put<ApiResponse<UserProfileDto>>(`${this.authUrl}/profile`, requestBody).pipe(

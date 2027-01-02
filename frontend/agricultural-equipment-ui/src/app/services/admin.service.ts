@@ -7,6 +7,7 @@ import {
   DisputeStatus,
   Equipment,
   EquipmentVerificationStatus,
+  PagedResult,
   UpdateCategoryRequestDto,
   UpdateDisputeRequestDto,
   VerifyEquipmentRequestDto
@@ -23,6 +24,14 @@ export class AdminService {
 
   getEquipment(status?: EquipmentVerificationStatus | ''): Observable<Equipment[]> {
     return this.equipmentService.getAllForAdmin(status);
+  }
+
+  getEquipmentPaged(
+    status?: EquipmentVerificationStatus | '',
+    page = 1,
+    pageSize = 20
+  ): Observable<PagedResult<Equipment>> {
+    return this.equipmentService.getPagedForAdmin(status, page, pageSize);
   }
 
   verifyEquipment(id: number, payload: VerifyEquipmentRequestDto): Observable<Equipment> {

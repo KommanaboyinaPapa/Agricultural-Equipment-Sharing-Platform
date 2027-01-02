@@ -31,10 +31,7 @@ public class AuthService : IAuthService
             throw new ValidationException("Full name, email, and password are required.");
         }
 
-        if (request.Password.Length < 6)
-        {
-            throw new ValidationException("Password must be at least 6 characters long.");
-        }
+        ValidateNewPassword(request.Password, "Password");
 
         if (!Enum.TryParse<UserRole>(request.Role.Trim(), ignoreCase: true, out var role) || role == UserRole.Admin)
         {
@@ -55,6 +52,7 @@ public class AuthService : IAuthService
             Role = role,
             PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim(),
             District = string.IsNullOrWhiteSpace(request.District) ? null : request.District.Trim(),
+            Village = string.IsNullOrWhiteSpace(request.Village) ? null : request.Village.Trim(),
             IsActive = true,
             TokenVersion = 0
         };
@@ -123,6 +121,7 @@ public class AuthService : IAuthService
         user.FullName = request.FullName.Trim();
         user.PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
         user.District = string.IsNullOrWhiteSpace(request.District) ? null : request.District.Trim();
+        user.Village = string.IsNullOrWhiteSpace(request.Village) ? null : request.Village.Trim();
 
         _unitOfWork.Users.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -132,10 +131,7 @@ public class AuthService : IAuthService
 
     public async Task ChangePasswordAsync(int userId, ChangePasswordRequestDto request, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 6)
-        {
-            throw new ValidationException("New password must be at least 6 characters long.");
-        }
+        ValidateNewPassword(request.NewPassword, "New password");
 
         var user = await _unitOfWork.Users.GetByIdAsync(userId, cancellationToken)
             ?? throw new NotFoundException("User account not found.");
@@ -155,5 +151,14 @@ public class AuthService : IAuthService
     {
         var user = await _unitOfWork.Users.GetByIdAsync(userId, cancellationToken);
         return user is not null && user.IsActive && user.TokenVersion == tokenVersion;
+    }
+
+    private static void ValidateNewPassword(string? password, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 8 ||
+            !password.Any(char.IsUpper) || !password.Any(char.IsLower) || !password.Any(char.IsDigit))
+        {
+            throw new ValidationException($"{fieldName} must be 8-100 characters and include at least one uppercase letter, one lowercase letter, and one digit.");
+        }
     }
 }

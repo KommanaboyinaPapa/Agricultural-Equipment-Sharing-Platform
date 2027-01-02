@@ -1,0 +1,75 @@
+.owner-eq-thumb {
+  width: 58px;
+  height: 44px;
+  border-radius: 0.55rem;
+  object-fit: cover;
+  border: 1px solid var(--agri-border);
+  flex-shrink: 0;
+}
+
+.owner-eq-thumb-placeholder {
+  width: 58px;
+  height: 44px;
+  border-radius: 0.55rem;
+  border: 1px solid var(--agri-border);
+  background-color: var(--agri-sage);
+  color: var(--agri-forest);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.owner-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.owner-cal-day {
+  min-height: 58px;
+  background-color: var(--agri-surface);
+  transition: border-color 0.15s ease;
+}
+
+.owner-cal-day.bg-danger-subtle {
+  border-color: #f1aeb5 !important;
+}
+
+.owner-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.9rem;
+}
+
+.owner-pending-row {
+  border: 1px solid var(--agri-border);
+  border-radius: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  background-color: var(--agri-bg);
+}
+
+.owner-onboarding-card {
+  border-left: 4px solid var(--agri-gold);
+  background-color: var(--agri-ivory, #fafaf7);
+}
+
+.owner-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(16, 54, 41, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1080;
+}
+
+.owner-confirm-dialog {
+  width: 100%;
+  max-width: 460px;
+  border-color: var(--agri-border);
+  background-color: var(--agri-white, #ffffff);
+}

@@ -121,9 +121,11 @@ public class DashboardService : IDashboardService
         ValidateDateRange(filter.StartDate, filter.EndDate);
 
         var allUsers = await _unitOfWork.Users.GetAllAsync(cancellationToken);
-        var equipment = (await _unitOfWork.Equipment.GetAllWithDetailsAsync(filter.District, cancellationToken))
+        var allDistrictEquipment = await _unitOfWork.Equipment.GetAllWithDetailsAsync(filter.District, cancellationToken);
+        var equipment = allDistrictEquipment
             .Where(e => e.VerificationStatus != EquipmentVerificationStatus.Archived)
             .ToList();
+        var archivedEquipmentCount = allDistrictEquipment.Count(e => e.VerificationStatus == EquipmentVerificationStatus.Archived);
 
         var bookings = await _unitOfWork.Bookings.GetAllWithDetailsAsync(filter.StartDate, filter.EndDate, filter.District, cancellationToken);
         var payments = await _unitOfWork.Payments.GetAllWithDetailsAsync(filter.StartDate, filter.EndDate, filter.District, cancellationToken);
@@ -156,8 +158,9 @@ public class DashboardService : IDashboardService
             var bookedDays = distBookings
                 .Where(b => b.Status == BookingStatus.Approved || b.Status == BookingStatus.InUse || b.Status == BookingStatus.Returned || b.Status == BookingStatus.Completed)
                 .Sum(b => b.RentalDays);
-            var capacityDays = Math.Max(1, distEquip.Count * windowDays);
-            var utilizationPct = Math.Min(100m, Math.Round((decimal)bookedDays / capacityDays * 100m, 1, MidpointRounding.AwayFromZero));
+            var utilizationPct = distEquip.Count == 0
+                ? 0m
+                : Math.Min(100m, Math.Round((decimal)bookedDays / (distEquip.Count * windowDays) * 100m, 1, MidpointRounding.AwayFromZero));
             var revenue = distBookings
                 .Where(b => b.Status == BookingStatus.InUse || b.Status == BookingStatus.Returned || b.Status == BookingStatus.Completed)
                 .Sum(b => b.BaseRentAmount + b.OperatorFeeAmount + b.AdditionalChargesAmount + b.AdjustmentAmount);
@@ -179,7 +182,14 @@ public class DashboardService : IDashboardService
             rentalRevenue,
             disputes.Count(d => d.Status == DisputeStatus.Open || d.Status == DisputeStatus.UnderReview),
             disputes.Count(d => d.Status == DisputeStatus.Resolved || d.Status == DisputeStatus.Dismissed),
-            districtStats);
+            districtStats,
+            equipment.Count(e => e.VerificationStatus == EquipmentVerificationStatus.Approved),
+            equipment.Count(e => e.VerificationStatus == EquipmentVerificationStatus.Approved && e.IsAvailable),
+            equipment.Count(e => e.VerificationStatus == EquipmentVerificationStatus.Rejected),
+            archivedEquipmentCount,
+            bookings.Count(b => b.Status == BookingStatus.Rejected),
+            bookings.Count(b => b.Status == BookingStatus.Cancelled),
+            windowDays);
     }
 
     private static void ValidateDateRange(DateOnly? startDate, DateOnly? endDate)

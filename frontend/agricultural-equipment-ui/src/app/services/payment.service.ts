@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../environments/environment';
@@ -6,6 +6,7 @@ import {
   ApiResponse,
   DepositSettlementRequestDto,
   InitiatePaymentRequestDto,
+  PagedResult,
   PaymentRecordDto
 } from '../models/platform.models';
 import { unwrapApiResponse } from './api-utils';
@@ -52,6 +53,23 @@ export class PaymentService {
   getAllForAdmin(): Observable<PaymentRecordDto[]> {
     return this.http.get<ApiResponse<PaymentRecordDto[]>>(`${this.paymentsUrl}/admin`).pipe(
       map(res => unwrapApiResponse(res, 'Unable to load platform payment records.'))
+    );
+  }
+
+  getPagedForAdmin(
+    paymentType?: string,
+    page = 1,
+    pageSize = 20
+  ): Observable<PagedResult<PaymentRecordDto>> {
+    let params = new HttpParams()
+      .set('page', String(page))
+      .set('pageSize', String(pageSize));
+    if (paymentType) {
+      params = params.set('paymentType', paymentType);
+    }
+
+    return this.http.get<ApiResponse<PagedResult<PaymentRecordDto>>>(`${this.paymentsUrl}/admin/paged`, { params }).pipe(
+      map(res => unwrapApiResponse(res, 'Unable to load paged payment records.'))
     );
   }
 

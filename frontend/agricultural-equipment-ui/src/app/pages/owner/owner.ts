@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription, catchError, finalize, forkJoin, of } from 'rxjs';
 import {
@@ -10,9 +10,12 @@ import {
   DashboardFilterDto,
   DisputeDto,
   Equipment,
+  EquipmentImageDto,
+  EquipmentImplementInputDto,
   HandoverLogDto,
   OwnerDashboardDto,
-  PaymentRecordDto
+  PaymentRecordDto,
+  RentalUnit
 } from '../../models/platform.models';
 import { ANDHRA_PRADESH_DISTRICTS, isAndhraPradeshDistrict } from '../../constants/districts';
 import { extractHttpErrorMessage, resolveAssetUrl } from '../../services/api-utils';
@@ -25,6 +28,12 @@ import { DisputeService } from '../../services/dispute.service';
 import { EquipmentService } from '../../services/equipment.service';
 import { PaymentService } from '../../services/payment.service';
 import { BookingTimeline } from '../../shared/booking-timeline/booking-timeline';
+import {
+  applyEquipmentImageFallback,
+  resolveCategoryIconClass,
+  resolveEquipmentDisplayImage,
+  statusPillClass
+} from '../../shared/media-utils';
 
 interface OwnerEquipmentForm {
   id: number;
@@ -32,6 +41,7 @@ interface OwnerEquipmentForm {
   categoryId: number;
   district: string;
   locationDetails: string;
+  rentalUnit: RentalUnit;
   baseRent: number;
   operatorFee: number;
   deposit: number;
@@ -43,12 +53,31 @@ interface OwnerEquipmentForm {
   specifications: Record<string, string>;
   powerSpec: string;
   fuelSpec: string;
+  galleryImages: EquipmentImageDto[];
+  galleryImageUrls: string[];
+  newGalleryUrl: string;
+  implementsList: EquipmentImplementInputDto[];
+  newImplName: string;
+  newImplType: string;
+  newImplSpec: string;
+  newImplIncluded: boolean;
+  newImplRate: number;
+}
+
+export interface OwnerConfirmRequest {
+  title: string;
+  message: string;
+  detail?: string;
+  confirmLabel: string;
+  confirmVariant: 'danger' | 'warning' | 'success';
+  action: () => void;
 }
 
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, BookingTimeline],
-  templateUrl: './owner.html'
+  templateUrl: './owner.html',
+  styleUrl: './owner.css'
 })
 export class Owner implements OnInit, OnDestroy {
   private readonly equipmentService = inject(EquipmentService);
@@ -59,12 +88,14 @@ export class Owner implements OnInit, OnDestroy {
   private readonly disputeService = inject(DisputeService);
   private readonly dashboardService = inject(DashboardService);
   private readonly auth = inject(AuthService);
+  private readonly cdr = inject(ChangeDetectorRef);
   private readonly subs = new Subscription();
 
   tab = 'overview';
 
   readonly dashboard = signal<OwnerDashboardDto | null>(null);
   readonly loadingDashboard = signal(true);
+  readonly dashboardError = signal('');
   readonly districts = ANDHRA_PRADESH_DISTRICTS;
   readonly isApDistrict = isAndhraPradeshDistrict;
   filterStartDate = '';
@@ -97,11 +128,18 @@ export class Owner implements OnInit, OnDestroy {
 
   readonly actionMessage = signal('');
   readonly actionError = signal('');
+  readonly pendingConfirm = signal<OwnerConfirmRequest | null>(null);
 
   readonly resolveImage = resolveAssetUrl;
+  readonly resolveDisplayPhoto = resolveEquipmentDisplayImage;
+  readonly resolveCategoryIcon = resolveCategoryIconClass;
+  readonly failedThumbKeys = signal<Set<string>>(new Set());
+  readonly statusClass = statusPillClass;
   readonly uploadingImage = signal(false);
+  readonly updatingGallery = signal(false);
   readonly disputes = signal<DisputeDto[]>([]);
   readonly loadingDisputes = signal(true);
+  readonly disputesError = signal('');
   readonly selectedDispute = signal<DisputeDto | null>(null);
   readonly submittingDispute = signal(false);
   disputeBooking = 0;
@@ -139,6 +177,79 @@ export class Owner implements OnInit, OnDestroy {
   readonly pendingVerificationCount = computed(() =>
     this.equipment().filter(e => e.status === 'Pending').length
   );
+  readonly pendingBookingRequests = computed(() =>
+    this.bookings().filter(b => b.status === 'Pending')
+  );
+  readonly approvedEarningsCount = computed(() =>
+    this.bookings().filter(b => b.status === 'Completed').length
+  );
+  readonly totalActiveDeposits = computed(() =>
+    this.bookings()
+      .filter(b => b.status === 'Approved' || b.status === 'InUse' || b.status === 'Returned')
+      .reduce((s, b) => s + b.deposit, 0)
+  );
+  readonly isAnyConfirmBusy = computed(
+    () =>
+      this.busyEquipmentId() !== null ||
+      this.busyBlackoutId() !== null ||
+      this.busyBookingId() !== null
+  );
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.pendingConfirm() && !this.isAnyConfirmBusy()) {
+      this.pendingConfirm.set(null);
+    }
+  }
+
+  selectTab(nextTab: string): void {
+    this.tab = nextTab;
+    this.cdr.markForCheck();
+  }
+
+  openAddEquipment(): void {
+    this.selectTab('equipment');
+    this.startAdd();
+  }
+
+  requestConfirm(req: OwnerConfirmRequest): void {
+    this.pendingConfirm.set(req);
+  }
+
+  cancelConfirmation(): void {
+    if (this.isAnyConfirmBusy()) return;
+    this.pendingConfirm.set(null);
+  }
+
+  executeConfirmation(): void {
+    const req = this.pendingConfirm();
+    if (!req || this.isAnyConfirmBusy()) return;
+    this.pendingConfirm.set(null);
+    req.action();
+  }
+
+  isEarnedBooking(b: Booking): boolean {
+    return b.status === 'InUse' || b.status === 'Returned' || b.status === 'Completed';
+  }
+
+  bookingEarnedAmount(b: Booking): number {
+    if (!this.isEarnedBooking(b)) return 0;
+    return b.baseRent + b.operatorFee + (b.additionalCharges ?? 0) + (b.adjustment ?? 0);
+  }
+
+  disputeStatusLabel(status: string): string {
+    return status === 'UnderReview' ? 'In Review' : status;
+  }
+
+  formatInr(amount: number): string {
+    return amount.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  }
+
+  openBookingInTab(b: Booking): void {
+    this.selectTab('bookings');
+    this.selectedBooking.set(b);
+    this.refreshSelectedArtifacts(b.id);
+  }
 
   readonly earnings = computed(() =>
     this.dashboard()?.totalEarnings
@@ -172,11 +283,12 @@ export class Owner implements OnInit, OnDestroy {
 
   loadDashboard(): void {
     if (this.filterStartDate && this.filterEndDate && this.filterEndDate < this.filterStartDate) {
-      this.actionError.set('Filter end date must be on or after start date.');
+      this.dashboardError.set('Filter end date must be on or after start date.');
       return;
     }
 
     this.loadingDashboard.set(true);
+    this.dashboardError.set('');
     const filter: DashboardFilterDto = {
       startDate: this.filterStartDate || undefined,
       endDate: this.filterEndDate || undefined,
@@ -187,7 +299,7 @@ export class Owner implements OnInit, OnDestroy {
       .pipe(finalize(() => this.loadingDashboard.set(false)))
       .subscribe({
         next: data => this.dashboard.set(data),
-        error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to load owner dashboard.'))
+        error: err => this.dashboardError.set(extractHttpErrorMessage(err, 'Unable to load owner dashboard.'))
       });
   }
 
@@ -195,7 +307,7 @@ export class Owner implements OnInit, OnDestroy {
     this.filterStartDate = '';
     this.filterEndDate = '';
     this.filterDistrict = '';
-    this.actionError.set('');
+    this.dashboardError.set('');
     this.loadDashboard();
   }
 
@@ -255,11 +367,12 @@ export class Owner implements OnInit, OnDestroy {
 
   loadDisputes(): void {
     this.loadingDisputes.set(true);
+    this.disputesError.set('');
     this.disputeService.getMyDisputes()
       .pipe(finalize(() => this.loadingDisputes.set(false)))
       .subscribe({
         next: list => this.disputes.set(list),
-        error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to load disputes.'))
+        error: err => this.disputesError.set(extractHttpErrorMessage(err, 'Unable to load disputes.'))
       });
   }
 
@@ -334,6 +447,9 @@ export class Owner implements OnInit, OnDestroy {
         next: uploaded => {
           if (this.editing) {
             this.editing.image = uploaded.imageUrl;
+            if (!this.editing.galleryImageUrls.includes(uploaded.imageUrl)) {
+              this.editing.galleryImageUrls = [uploaded.imageUrl, ...this.editing.galleryImageUrls];
+            }
           }
           this.actionMessage.set(`Image '${uploaded.fileName}' uploaded cleanly.`);
         },
@@ -341,6 +457,221 @@ export class Owner implements OnInit, OnDestroy {
           this.actionError.set(extractHttpErrorMessage(err, 'Unable to upload equipment image.'));
         }
       });
+  }
+
+  onGalleryFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    const file = input?.files?.[0];
+    if (!file || !this.editing || this.uploadingImage() || this.updatingGallery()) {
+      return;
+    }
+
+    this.clearAlerts();
+    if (this.editing.id > 0) {
+      this.updatingGallery.set(true);
+      const listingId = this.editing.id;
+      this.equipmentService.uploadGalleryImage(listingId, file, this.editing.galleryImages.length === 0)
+        .pipe(finalize(() => {
+          this.updatingGallery.set(false);
+          if (input) input.value = '';
+        }))
+        .subscribe({
+          next: updated => {
+            this.syncEditingGalleryFromEquipment(updated);
+            this.replaceOrPrependEquipment(updated);
+            this.actionMessage.set('Gallery image uploaded.');
+          },
+          error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to upload gallery image.'))
+        });
+      return;
+    }
+
+    this.uploadingImage.set(true);
+    this.equipmentService.uploadImage(file)
+      .pipe(finalize(() => {
+        this.uploadingImage.set(false);
+        if (input) input.value = '';
+      }))
+      .subscribe({
+        next: uploaded => {
+          if (!this.editing) return;
+          if (!this.editing.image) {
+            this.editing.image = uploaded.imageUrl;
+          }
+          if (!this.editing.galleryImageUrls.includes(uploaded.imageUrl)) {
+            this.editing.galleryImageUrls = [...this.editing.galleryImageUrls, uploaded.imageUrl];
+          }
+          this.actionMessage.set(`Gallery photo '${uploaded.fileName}' added to draft.`);
+        },
+        error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to upload gallery image.'))
+      });
+  }
+
+  addGalleryUrl(): void {
+    if (!this.editing || this.updatingGallery()) return;
+    const url = this.editing.newGalleryUrl.trim();
+    if (!url) return;
+    if (!url.startsWith('/') && !/^https?:\/\//i.test(url)) {
+      this.actionError.set('Image URL must be an HTTP/HTTPS URL or a relative asset path starting with /.');
+      return;
+    }
+
+    this.clearAlerts();
+    if (this.editing.id > 0) {
+      this.updatingGallery.set(true);
+      this.equipmentService.addGalleryImage(this.editing.id, {
+        imageUrl: url,
+        isPrimary: this.editing.galleryImages.length === 0
+      })
+        .pipe(finalize(() => this.updatingGallery.set(false)))
+        .subscribe({
+          next: updated => {
+            if (this.editing) this.editing.newGalleryUrl = '';
+            this.syncEditingGalleryFromEquipment(updated);
+            this.replaceOrPrependEquipment(updated);
+            this.actionMessage.set('Gallery image added.');
+          },
+          error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to add gallery image.'))
+        });
+      return;
+    }
+
+    if (!this.editing.image) {
+      this.editing.image = url;
+    }
+    if (!this.editing.galleryImageUrls.includes(url)) {
+      this.editing.galleryImageUrls = [...this.editing.galleryImageUrls, url];
+    }
+    this.editing.newGalleryUrl = '';
+  }
+
+  setPrimaryGalleryImage(url: string, imageId?: number): void {
+    if (!this.editing || this.updatingGallery()) return;
+    this.clearAlerts();
+    if (this.editing.id > 0 && imageId) {
+      this.updatingGallery.set(true);
+      this.equipmentService.setPrimaryImage(this.editing.id, imageId)
+        .pipe(finalize(() => this.updatingGallery.set(false)))
+        .subscribe({
+          next: updated => {
+            this.syncEditingGalleryFromEquipment(updated);
+            this.replaceOrPrependEquipment(updated);
+            this.actionMessage.set('Primary image updated.');
+          },
+          error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to update primary image.'))
+        });
+      return;
+    }
+    this.editing.image = url;
+  }
+
+  moveGalleryImage(index: number, delta: number): void {
+    if (!this.editing || this.updatingGallery()) return;
+    if (this.editing.id > 0) {
+      const list = [...this.editing.galleryImages];
+      const nextIdx = index + delta;
+      if (nextIdx < 0 || nextIdx >= list.length) return;
+      [list[index], list[nextIdx]] = [list[nextIdx], list[index]];
+      this.updatingGallery.set(true);
+      this.equipmentService.reorderImages(this.editing.id, list.map(i => i.id))
+        .pipe(finalize(() => this.updatingGallery.set(false)))
+        .subscribe({
+          next: updated => {
+            this.syncEditingGalleryFromEquipment(updated);
+            this.replaceOrPrependEquipment(updated);
+          },
+          error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to reorder gallery images.'))
+        });
+      return;
+    }
+
+    const urls = [...this.editing.galleryImageUrls];
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= urls.length) return;
+    [urls[index], urls[nextIdx]] = [urls[nextIdx], urls[index]];
+    this.editing.galleryImageUrls = urls;
+  }
+
+  removeGalleryImage(index: number, imageId?: number): void {
+    if (!this.editing || this.updatingGallery()) return;
+    this.clearAlerts();
+    if (this.editing.id > 0 && imageId) {
+      this.updatingGallery.set(true);
+      this.equipmentService.deleteGalleryImage(this.editing.id, imageId)
+        .pipe(finalize(() => this.updatingGallery.set(false)))
+        .subscribe({
+          next: updated => {
+            this.syncEditingGalleryFromEquipment(updated);
+            this.replaceOrPrependEquipment(updated);
+            this.actionMessage.set('Gallery image removed.');
+          },
+          error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to remove gallery image.'))
+        });
+      return;
+    }
+
+    const removed = this.editing.galleryImageUrls[index];
+    this.editing.galleryImageUrls = this.editing.galleryImageUrls.filter((_, idx) => idx !== index);
+    if (this.editing.image === removed) {
+      this.editing.image = this.editing.galleryImageUrls[0] ?? '';
+    }
+  }
+
+  addImplementToForm(): void {
+    if (!this.editing) return;
+    const name = this.editing.newImplName.trim();
+    const implementType = this.editing.newImplType.trim();
+    const spec = this.editing.newImplSpec.trim();
+    const additionalRate = Number(this.editing.newImplRate || 0);
+    if (name.length < 2 || implementType.length < 2) {
+      this.actionError.set('Implement name and type must each be at least 2 characters.');
+      return;
+    }
+    if (!this.editing.newImplIncluded && additionalRate < 0) {
+      this.actionError.set('Implement additional rate cannot be negative.');
+      return;
+    }
+
+    this.clearAlerts();
+    this.editing.implementsList = [
+      ...this.editing.implementsList,
+      {
+        name,
+        implementType,
+        specification: spec || null,
+        isIncludedInRate: this.editing.newImplIncluded,
+        additionalRate: this.editing.newImplIncluded ? 0 : additionalRate
+      }
+    ];
+    this.editing.newImplName = '';
+    this.editing.newImplType = '';
+    this.editing.newImplSpec = '';
+    this.editing.newImplIncluded = true;
+    this.editing.newImplRate = 0;
+  }
+
+  removeImplementFromForm(index: number): void {
+    if (!this.editing) return;
+    this.editing.implementsList = this.editing.implementsList.filter((_, idx) => idx !== index);
+  }
+
+  onThumbImageError(event: Event, key: string, category?: string | null, name?: string | null): void {
+    applyEquipmentImageFallback(event, category, name, () => {
+      const next = new Set(this.failedThumbKeys());
+      next.add(key);
+      this.failedThumbKeys.set(next);
+    });
+  }
+
+  onEditorImageError(event: Event): void {
+    const categoryName = this.categories().find(c => c.id === Number(this.editing?.categoryId))?.name;
+    applyEquipmentImageFallback(event, categoryName, this.editing?.name);
+  }
+
+  private syncEditingGalleryFromEquipment(updated: Equipment): void {
+    if (!this.editing || this.editing.id !== updated.id) return;
+    this.editing.galleryImages = [...(updated.images ?? [])];
+    this.editing.image = updated.image ?? '';
   }
 
   equipmentById(id: number): Equipment | undefined {
@@ -389,6 +720,7 @@ export class Owner implements OnInit, OnDestroy {
       categoryId: defaultCategoryId,
       district: defaultDistrict,
       locationDetails: '',
+      rentalUnit: 'Daily',
       baseRent: 1000,
       operatorFee: 300,
       deposit: 3000,
@@ -399,7 +731,16 @@ export class Owner implements OnInit, OnDestroy {
       available: true,
       specifications: {},
       powerSpec: '',
-      fuelSpec: ''
+      fuelSpec: '',
+      galleryImages: [],
+      galleryImageUrls: [],
+      newGalleryUrl: '',
+      implementsList: [],
+      newImplName: '',
+      newImplType: '',
+      newImplSpec: '',
+      newImplIncluded: true,
+      newImplRate: 0
     };
   }
 
@@ -421,6 +762,7 @@ export class Owner implements OnInit, OnDestroy {
       categoryId: matchedCategory,
       district: item.district,
       locationDetails: item.locationDetails ?? '',
+      rentalUnit: item.rentalUnit ?? 'Daily',
       baseRent: item.baseRent,
       operatorFee: item.operatorFee,
       deposit: item.deposit,
@@ -431,7 +773,22 @@ export class Owner implements OnInit, OnDestroy {
       available: item.available,
       specifications: { ...item.specifications },
       powerSpec: item.specifications['Power'] ?? '',
-      fuelSpec: item.specifications['Fuel'] ?? ''
+      fuelSpec: item.specifications['Fuel'] ?? '',
+      galleryImages: [...(item.images ?? [])],
+      galleryImageUrls: (item.images ?? []).map(i => i.imageUrl),
+      newGalleryUrl: '',
+      implementsList: (item.implements ?? []).map(m => ({
+        name: m.name,
+        implementType: m.implementType,
+        specification: m.specification ?? null,
+        isIncludedInRate: m.isIncludedInRate,
+        additionalRate: m.additionalRate
+      })),
+      newImplName: '',
+      newImplType: '',
+      newImplSpec: '',
+      newImplIncluded: true,
+      newImplRate: 0
     };
   }
 
@@ -442,7 +799,11 @@ export class Owner implements OnInit, OnDestroy {
     const name = this.editing.name.trim();
     const district = this.editing.district.trim();
     const description = this.editing.description.trim();
-    const categoryId = Number(this.editing.categoryId);
+    const resolvedCategoryId = Number(this.editing.categoryId || this.categories()[0]?.id || 0);
+    if (resolvedCategoryId > 0 && this.editing.categoryId !== resolvedCategoryId) {
+      this.editing.categoryId = resolvedCategoryId;
+    }
+    const categoryId = resolvedCategoryId;
     const baseRent = Number(this.editing.baseRent);
     const operatorFee = Number(this.editing.operatorFee);
     const deposit = Number(this.editing.deposit);
@@ -476,12 +837,19 @@ export class Owner implements OnInit, OnDestroy {
       categoryId,
       district,
       locationDetails: this.editing.locationDetails.trim() || null,
+      rentalUnit: this.editing.rentalUnit,
       baseRent,
       operatorFee,
       deposit,
       image: image || null,
       description,
-      specifications: specs
+      specifications: specs,
+      ...(this.editing.id === 0 && this.editing.galleryImageUrls.length > 0
+        ? { galleryImageUrls: this.editing.galleryImageUrls }
+        : {}),
+      ...(this.editing.implementsList.length > 0 || this.editing.id > 0
+        ? { implements: this.editing.implementsList }
+        : {})
     };
 
     this.savingEquipment.set(true);
@@ -526,6 +894,18 @@ export class Owner implements OnInit, OnDestroy {
           this.actionError.set(extractHttpErrorMessage(err, 'Unable to update availability status.'));
         }
       });
+  }
+
+  confirmArchive(item: Equipment): void {
+    if (this.busyEquipmentId() !== null || item.status === 'Archived') return;
+    this.requestConfirm({
+      title: `Archive "${item.name}"?`,
+      message: 'Archived listings are removed from public search and become read-only.',
+      detail: 'Archiving is blocked if pending, approved, or active bookings exist.',
+      confirmLabel: 'Confirm archive',
+      confirmVariant: 'danger',
+      action: () => this.archive(item)
+    });
   }
 
   archive(item: Equipment): void {
@@ -607,6 +987,17 @@ export class Owner implements OnInit, OnDestroy {
     this.blackoutReason = b.reason;
   }
 
+  confirmDeleteBlackout(b: AvailabilityBlockDto): void {
+    if (this.busyBlackoutId() !== null) return;
+    this.requestConfirm({
+      title: 'Delete blackout block?',
+      message: `Remove ${b.blockType} block (${b.startDate} to ${b.endDate}) for ${b.equipmentName || this.equipmentById(b.equipmentId)?.name || 'this equipment'}?`,
+      confirmLabel: 'Confirm delete',
+      confirmVariant: 'danger',
+      action: () => this.deleteBlackout(b)
+    });
+  }
+
   deleteBlackout(b: AvailabilityBlockDto): void {
     if (this.busyBlackoutId() !== null) return;
     this.clearAlerts();
@@ -680,6 +1071,19 @@ export class Owner implements OnInit, OnDestroy {
       });
   }
 
+  confirmReject(b: Booking): void {
+    if (this.busyBookingId() !== null || b.status !== 'Pending') return;
+    const reason = this.decisionReasonById[b.id]?.trim();
+    this.requestConfirm({
+      title: `Reject booking #${b.id}?`,
+      message: `Reject ${b.farmerName}'s request for ${b.equipmentName} (${b.startDate} to ${b.endDate}).`,
+      detail: reason ? `Reason: "${reason}"` : 'No rejection reason entered.',
+      confirmLabel: 'Confirm reject',
+      confirmVariant: 'danger',
+      action: () => this.reject(b)
+    });
+  }
+
   reject(b: Booking): void {
     if (this.busyBookingId() !== null) return;
     this.clearAlerts();
@@ -696,6 +1100,19 @@ export class Owner implements OnInit, OnDestroy {
         },
         error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to reject booking.'))
       });
+  }
+
+  confirmCancelBooking(b: Booking): void {
+    if (this.busyBookingId() !== null || (b.status !== 'Pending' && b.status !== 'Approved')) return;
+    const reason = this.decisionReasonById[b.id]?.trim();
+    this.requestConfirm({
+      title: `Cancel booking #${b.id}?`,
+      message: `Cancel the ${b.status.toLowerCase()} booking for ${b.equipmentName} (Farmer: ${b.farmerName}).`,
+      detail: reason ? `Reason: "${reason}"` : 'No cancellation reason entered.',
+      confirmLabel: 'Confirm cancel',
+      confirmVariant: 'danger',
+      action: () => this.cancelBooking(b)
+    });
   }
 
   cancelBooking(b: Booking): void {
@@ -806,9 +1223,21 @@ export class Owner implements OnInit, OnDestroy {
       .subscribe({
         next: () => {
           this.returnBooking = null;
-          this.actionMessage.set(`Return inspection saved for booking #${targetId}.`);
           this.loadBookings();
           this.loadDashboard();
+          if (this.selectedBooking()?.id === targetId) {
+            this.refreshSelectedArtifacts(targetId);
+          }
+          this.bookingService.getById(targetId).subscribe({
+            next: refreshed => {
+              if (refreshed.status === 'Completed') {
+                this.actionMessage.set(`Return inspection saved. Booking #${targetId} automatically completed after final payment settlement.`);
+              } else {
+                this.actionMessage.set(`Return inspection saved for booking #${targetId}. Status is Returned until final payment settlement is completed.`);
+              }
+            },
+            error: () => this.actionMessage.set(`Return inspection saved for booking #${targetId}.`)
+          });
         },
         error: err => this.actionError.set(extractHttpErrorMessage(err, 'Return inspection requires an in-use booking.'))
       });
@@ -847,30 +1276,26 @@ export class Owner implements OnInit, OnDestroy {
       .subscribe({
         next: settlement => {
           this.settlementBooking = null;
-          this.actionMessage.set(
-            `Deposit settlement (${settlement.status}, ref ${settlement.transactionReference}) recorded: refundable ₹${settlement.amount}, deduction ₹${settlement.depositPortion}.`
-          );
           this.loadBookings();
           this.loadDashboard();
+          if (this.selectedBooking()?.id === bookingId) {
+            this.refreshSelectedArtifacts(bookingId);
+          }
+          this.bookingService.getById(bookingId).subscribe({
+            next: refreshed => {
+              const autoNote = refreshed.status === 'Completed'
+                ? ` Booking #${bookingId} is now Completed.`
+                : '';
+              this.actionMessage.set(
+                `Deposit settlement (${settlement.status}, ref ${settlement.transactionReference}) recorded: refundable ₹${settlement.amount}, deduction ₹${settlement.depositPortion}.${autoNote}`
+              );
+            },
+            error: () => this.actionMessage.set(
+              `Deposit settlement (${settlement.status}, ref ${settlement.transactionReference}) recorded: refundable ₹${settlement.amount}, deduction ₹${settlement.depositPortion}.`
+            )
+          });
         },
         error: err => this.actionError.set(extractHttpErrorMessage(err, 'Unable to settle security deposit.'))
-      });
-  }
-
-  complete(b: Booking): void {
-    if (this.busyBookingId() !== null) return;
-    this.clearAlerts();
-    this.busyBookingId.set(b.id);
-
-    this.bookingService.complete(b.id)
-      .pipe(finalize(() => this.busyBookingId.set(null)))
-      .subscribe({
-        next: () => {
-          this.actionMessage.set(`Booking #${b.id} completed.`);
-          this.loadBookings();
-          this.loadDashboard();
-        },
-        error: err => this.actionError.set(extractHttpErrorMessage(err, 'Only returned bookings can be completed.'))
       });
   }
 

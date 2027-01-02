@@ -34,6 +34,7 @@ test.describe('Phase 1: Real Backend Authentication Integration', () => {
     await page.locator('select[formcontrolname=role]').selectOption('Farmer');
     await page.locator('input[formcontrolname=phoneNumber]').fill('+91 9876543210');
     await page.locator('select[formcontrolname=district]').selectOption('Guntur');
+    await page.locator('input[formcontrolname=village]').fill('Pedakakani');
     const farmerInit1 = waitForFarmerInit(page);
     await page.locator('form button[type=submit]').click();
 
@@ -70,15 +71,18 @@ test.describe('Phase 1: Real Backend Authentication Integration', () => {
     await expect(page).toHaveURL(/\/profile$/);
     await expect(page.locator('#profileFullName')).toHaveValue('Asha Deshmukh');
     await expect(page.locator('#profileDistrict')).toHaveValue('Guntur');
+    await expect(page.locator('#profileVillage')).toHaveValue('Pedakakani');
 
     await page.locator('#profileFullName').fill('Asha P. Deshmukh');
     await page.locator('#profileDistrict').selectOption('Visakhapatnam');
+    await page.locator('#profileVillage').fill('Anakapalli Rural');
     await page.getByRole('button', { name: 'Save profile' }).click();
     await expect(page.getByText('Profile updated successfully.')).toBeVisible();
 
     await page.reload();
     await expect(page.locator('#profileFullName')).toHaveValue('Asha P. Deshmukh');
     await expect(page.locator('#profileDistrict')).toHaveValue('Visakhapatnam');
+    await expect(page.locator('#profileVillage')).toHaveValue('Anakapalli Rural');
     await page.waitForLoadState('networkidle');
 
     // 7. Logout hits POST /api/auth/logout (200) with Bearer token and clears session

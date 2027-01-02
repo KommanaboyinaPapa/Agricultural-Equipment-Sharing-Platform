@@ -30,9 +30,9 @@ test.describe('Phase 4: Inspections & Mock Payments Integration', () => {
     await expect(page.getByText('Refundable deposits held')).toBeVisible();
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: 'Payments' }).click();
+    await page.locator('.portal-nav-btn', { hasText: 'Payments' }).click();
     await expect(page.getByText(/Simulated \/ Mock Payment System/i)).toBeVisible();
-    await expect(page.getByText('No payment records found.')).toBeVisible();
+    await expect(page.getByText(/No payment transactions recorded yet/i)).toBeVisible();
 
     const farmerToken = await page.evaluate(() => localStorage.getItem('aes_token'));
 

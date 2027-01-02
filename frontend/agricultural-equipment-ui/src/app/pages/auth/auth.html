@@ -1,30 +1,46 @@
 <div class="container py-4 py-lg-5">
   <div class="row justify-content-center align-items-stretch g-4">
     <div class="col-lg-5 d-none d-lg-flex">
-      <div class="card p-4 p-xl-5 w-100 justify-content-between text-white" style="background-color:var(--agri-forest);border-color:var(--agri-forest-dark)">
-        <div>
-          <span class="agri-badge-gold mb-3"><i class="bi bi-tree-fill"></i> AgriShare Andhra Pradesh</span>
-          <h2 class="text-white fw-bold mt-2 mb-3">Seasonal equipment access built for farmers and owners</h2>
-          <p class="small mb-4" style="color:rgba(255,255,255,0.82)">
-            Manage verified machinery listings, date-range availability, transparent booking breakdowns, and documented inspections across all 28 districts.
-          </p>
+      <div class="card overflow-hidden w-100 auth-brand-card">
+        <div class="auth-visual-band p-4 p-xl-5 d-flex flex-column justify-content-between flex-grow-1 text-white">
+          <div>
+            <span class="agri-badge-gold mb-3"><i class="bi bi-tree-fill"></i> AgriShare Andhra Pradesh</span>
+            <h2 class="text-white fw-bold mt-2 mb-3">Seasonal machinery rentals built for farmers &amp; owners</h2>
+            <p class="small mb-4 auth-copy">
+              Manage verified equipment listings, real-time availability calendars, transparent cost breakdowns, and documented inspections across all 28 districts.
+            </p>
+            <div class="row g-2 mb-4">
+              <div class="col-6">
+                <div class="auth-stat-box">
+                  <div class="auth-stat-num">28</div>
+                  <div class="auth-stat-label">AP Districts</div>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="auth-stat-box">
+                  <div class="auth-stat-num">24/7</div>
+                  <div class="auth-stat-label">Verified Booking</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <ul class="list-unstyled small d-grid gap-3 mb-0 auth-list">
+            <li class="d-flex gap-2 align-items-start"><i class="bi bi-check-circle-fill text-warning flex-shrink-0"></i><span>Dedicated portals for Farmers &amp; Equipment Owners</span></li>
+            <li class="d-flex gap-2 align-items-start"><i class="bi bi-check-circle-fill text-warning flex-shrink-0"></i><span>Canonical 28 Andhra Pradesh district coverage</span></li>
+            <li class="d-flex gap-2 align-items-start"><i class="bi bi-check-circle-fill text-warning flex-shrink-0"></i><span>JWT-secured role access and booking audit history</span></li>
+          </ul>
         </div>
-        <ul class="list-unstyled small d-grid gap-3 mb-0" style="color:rgba(255,255,255,0.9)">
-          <li class="d-flex gap-2"><i class="bi bi-check-circle-fill text-warning"></i> Role-specific portals for Farmers &amp; Owners</li>
-          <li class="d-flex gap-2"><i class="bi bi-check-circle-fill text-warning"></i> Canonical 28 AP district location filtering</li>
-          <li class="d-flex gap-2"><i class="bi bi-check-circle-fill text-warning"></i> JWT-secured session management</li>
-        </ul>
       </div>
     </div>
 
-    <div class="col-md-8 col-lg-5">
-      <div class="card p-4 p-lg-5 h-100">
+    <div class="col-md-9 col-lg-5">
+      <div class="card p-4 p-lg-5 h-100 auth-form-card">
         <div class="text-center mb-4">
-          <span class="d-inline-grid mb-2" style="width:48px;height:48px;place-items:center;border-radius:0.8rem;background-color:var(--agri-sage);color:var(--agri-forest)">
-            <i class="bi bi-tree-fill fs-4"></i>
-          </span>
-          <h2 class="mb-1">{{ mode() === 'login' ? 'Welcome back' : 'Create your account' }}</h2>
-          <p class="text-muted small mb-0">{{ mode() === 'login' ? 'Sign in to continue to your AgriShare portal' : 'Join AgriShare as a Farmer or Equipment Owner' }}</p>
+          <span class="auth-mark mb-2"><i class="bi bi-tree-fill fs-4"></i></span>
+          <h1 class="h2 mb-1">{{ mode() === 'login' ? 'Welcome back' : 'Create your account' }}</h1>
+          <p class="text-muted small mb-0">
+            {{ mode() === 'login' ? 'Sign in to continue to your AgriShare workspace' : 'Join AgriShare as a Farmer or Equipment Owner' }}
+          </p>
         </div>
 
         <div class="btn-group w-100 mb-3" role="group" aria-label="Authentication mode">
@@ -71,6 +87,7 @@
               class="form-control"
               formControlName="password"
               [attr.autocomplete]="mode() === 'register' ? 'new-password' : 'current-password'" />
+            <div *ngIf="mode() === 'register'" class="form-text">8–100 characters with uppercase, lowercase, and a digit.</div>
           </div>
 
           <div class="mb-3">
@@ -86,6 +103,7 @@
             <div class="mb-3">
               <label class="form-label small fw-semibold" for="authPhone">Phone number <span class="text-muted fw-normal">(optional)</span></label>
               <input id="authPhone" class="form-control" formControlName="phoneNumber" autocomplete="tel" placeholder="+91 9876543210" />
+              <div class="form-text">7–15 digits (optional +, spaces, dashes, or parentheses).</div>
             </div>
 
             <div class="mb-3">
@@ -96,6 +114,11 @@
                   <option [value]="d">{{ d }}</option>
                 }
               </select>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label small fw-semibold" for="authVillage">Village / location <span class="text-muted fw-normal">(optional)</span></label>
+              <input id="authVillage" class="form-control" formControlName="village" placeholder="Mandal / village (optional)" />
             </div>
           </ng-container>
 

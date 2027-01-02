@@ -1,7 +1,10 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Threading.RateLimiting;
 using AgriculturalEquipment.API.Middleware;
 using AgriculturalEquipment.API.Security;
 using AgriculturalEquipment.Business.DTOs;
@@ -11,23 +14,32 @@ using AgriculturalEquipment.DataAccess.Data;
 using AgriculturalEquipment.DataAccess.Repositories;
 using AgriculturalEquipment.Domain.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Configuration
-    .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true)
-    .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.local.json", optional: true, reloadOnChange: true);
-
-if (EF.IsDesignTime && !builder.Environment.IsDevelopment())
+if (!builder.Environment.IsEnvironment("Testing"))
 {
-    builder.Configuration.AddUserSecrets<Program>(optional: true);
+    builder.Configuration
+        .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true)
+        .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.local.json", optional: true, reloadOnChange: true);
+
+    if (builder.Environment.IsDevelopment() || EF.IsDesignTime)
+    {
+        builder.Configuration.AddUserSecrets<Program>(optional: true);
+    }
+
+    builder.Configuration
+        .AddEnvironmentVariables()
+        .AddCommandLine(args);
 }
 
-// Database configuration (skip MySQL registration when integration tests override DbContext with Testing environment)
+// Database configuration (skip SQL Server registration when integration tests override DbContext with Testing environment)
 if (!builder.Environment.IsEnvironment("Testing"))
 {
     var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
@@ -39,22 +51,14 @@ if (!builder.Environment.IsEnvironment("Testing"))
             "ConnectionStrings:DefaultConnection is not configured. Configure it via User Secrets, environment variables, or local appsettings.");
     }
 
-    var serverVersion = Version.TryParse(builder.Configuration["Database:MySqlVersion"], out var parsedVersion)
-        ? new MySqlServerVersion(parsedVersion)
-        : new MySqlServerVersion(new Version(8, 0, 44));
-
     builder.Services.AddDbContext<ApplicationDbContext>(options =>
     {
-        if (hasValidConnectionString)
-        {
-            options.UseMySql(connectionString!, serverVersion, mySqlOptions =>
-                mySqlOptions.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName));
-        }
-        else
-        {
-            options.UseMySql(serverVersion, mySqlOptions =>
-                mySqlOptions.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName));
-        }
+        var effectiveConnectionString = hasValidConnectionString
+            ? connectionString!
+            : "Server=localhost;Database=AgriculturalEquipmentSharingDB;Trusted_Connection=True;TrustServerCertificate=True;";
+
+        options.UseSqlServer(effectiveConnectionString, sqlOptions =>
+            sqlOptions.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName));
     });
 }
 
@@ -76,6 +80,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IEquipmentService, EquipmentService>();
 builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
+builder.Services.AddScoped<IBookingCompletionService, BookingCompletionService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IInspectionService, InspectionService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
@@ -149,6 +154,38 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
+// Rate limiting for sensitive authentication endpoints (per client IP)
+var authPermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:AuthPermitLimit")
+    ?? (builder.Environment.IsEnvironment("Testing")
+        ? 10_000
+        : (builder.Environment.IsDevelopment() ? 60 : 15));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        var payload = new ApiResponse<object>(false, "Too many authentication requests. Please try again shortly.", null, "RATE_LIMITED");
+        await context.HttpContext.Response.WriteAsync(
+            JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            cancellationToken);
+    };
+    options.AddPolicy("AuthPolicy", httpContext =>
+    {
+        var ipKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ipKey,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = authPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+});
+
 // CORS for Angular frontend
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? ["http://localhost:4200", "http://127.0.0.1:4200"];
@@ -158,9 +195,47 @@ builder.Services.AddCors(options =>
     options.AddPolicy("AngularDev", policy =>
         policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials());
+            .AllowAnyMethod());
 });
+
+// HSTS for non-development HTTPS deployments
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
+    options.Preload = false;
+});
+
+// Explicitly configured reverse proxies/networks only (never trust arbitrary forwarded headers)
+var configuredProxies = builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [];
+var configuredNetworks = builder.Configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [];
+var hasTrustedForwardedSources = configuredProxies.Any(p => !string.IsNullOrWhiteSpace(p))
+    || configuredNetworks.Any(n => !string.IsNullOrWhiteSpace(n));
+if (hasTrustedForwardedSources)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+
+        foreach (var rawProxy in configuredProxies)
+        {
+            if (IPAddress.TryParse(rawProxy?.Trim(), out var ip))
+            {
+                options.KnownProxies.Add(ip);
+            }
+        }
+
+        foreach (var rawNetwork in configuredNetworks)
+        {
+            if (!string.IsNullOrWhiteSpace(rawNetwork) && System.Net.IPNetwork.TryParse(rawNetwork.Trim(), out var network))
+            {
+                options.KnownIPNetworks.Add(network);
+            }
+        }
+    });
+}
 
 builder.Services.Configure<RouteOptions>(options => options.LowercaseUrls = true);
 
@@ -186,7 +261,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "Agricultural Equipment Sharing Platform API",
         Version = "v1",
-        Description = "ASP.NET Core Web API for Agricultural Equipment Sharing (N-tier + EF Core + Pomelo MySQL + Mock Payments)"
+        Description = "ASP.NET Core Web API for Agricultural Equipment Sharing (N-tier + EF Core 10 + SQL Server + Mock Payments)"
     });
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -212,7 +287,28 @@ if (usingEphemeralDevKey)
     app.Logger.LogWarning("Using ephemeral development JWT signing key. Configure Jwt:Key via user secrets or environment variables.");
 }
 
+if (hasTrustedForwardedSources)
+{
+    app.UseForwardedHeaders();
+}
+
 app.UseMiddleware<GlobalExceptionMiddleware>();
+
+// Baseline HTTP security headers and carefully scoped CSP
+app.Use(async (context, next) =>
+{
+    var isSwaggerPath = context.Request.Path.StartsWithSegments("/swagger");
+    var csp = isSwaggerPath
+        ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'"
+        : "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+    context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
+    context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
+    context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+    context.Response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    context.Response.Headers.TryAdd("Content-Security-Policy", csp);
+    await next();
+});
 
 if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
@@ -224,8 +320,9 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger
     });
 }
 
-if (!app.Environment.IsEnvironment("Testing"))
+if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
 {
+    app.UseHsts();
     app.UseHttpsRedirection();
 }
 
@@ -240,6 +337,7 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 app.UseCors("AngularDev");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
@@ -262,10 +360,15 @@ if (app.Configuration.GetValue<bool>("Database:SeedOnStartup") &&
         var adminSeed = app.Configuration.GetSection("AdminSeed").Get<AdminSeedSettings>();
         try
         {
-            using var seedCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            using var seedCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             if (await db.Database.CanConnectAsync(seedCts.Token))
             {
                 await DatabaseSeeder.SeedAsync(db, hasher.HashPassword, adminSeed, app.Logger, seedCts.Token, hasher.VerifyPassword);
+                if (app.Environment.IsDevelopment())
+                {
+                    var demoSeed = app.Configuration.GetSection("DemoSeed").Get<DemoSeedSettings>();
+                    await DemoDataSeeder.SeedAsync(db, hasher.HashPassword, demoSeed, app.Logger, seedCts.Token);
+                }
             }
             else
             {

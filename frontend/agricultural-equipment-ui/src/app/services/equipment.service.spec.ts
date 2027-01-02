@@ -209,4 +209,90 @@ describe('CategoryService & EquipmentService', () => {
     revReq.flush({ success: true, message: 'ok', data: [] });
     expect(await revPromise).toEqual([]);
   });
+
+  it('passes rentalUnit filter on searchPublic and sends rentalUnit in create payload', async () => {
+    const token = makeValidJwt();
+    localStorage.setItem('aes_token', token);
+    localStorage.setItem('aes_token_expires', new Date(Date.now() + 3600_000).toISOString());
+
+    const searchPromise = firstValueFrom(equipmentService.searchPublic({ rentalUnit: 'Hourly', district: 'Guntur' }));
+    const searchReq = httpMock.expectOne(r => r.url === eqUrl && r.params.get('rentalUnit') === 'Hourly');
+    searchReq.flush({ success: true, message: 'ok', data: { items: [], totalCount: 0, page: 1, pageSize: 6, totalPages: 1 } });
+    expect((await searchPromise).totalCount).toBe(0);
+
+    const createPromise = firstValueFrom(
+      equipmentService.create({
+        name: 'Drone Sprayer',
+        categoryId: 4,
+        district: 'Guntur',
+        baseRent: 600,
+        operatorFee: 150,
+        deposit: 2000,
+        rentalUnit: 'Hourly',
+        description: 'Hourly agricultural spraying drone.'
+      })
+    );
+    const createReq = httpMock.expectOne(eqUrl);
+    expect(createReq.request.body.rentalUnit).toBe('Hourly');
+    createReq.flush({
+      success: true,
+      message: 'created',
+      data: {
+        id: 55,
+        name: 'Drone Sprayer',
+        categoryId: 4,
+        category: 'Sprayers',
+        district: 'Guntur',
+        ownerId: 2,
+        ownerName: 'Owner',
+        ownerPhone: null,
+        baseRent: 600,
+        operatorFee: 150,
+        deposit: 2000,
+        rating: 0,
+        reviews: 0,
+        available: true,
+        status: 'Pending',
+        image: null,
+        description: 'Hourly agricultural spraying drone.',
+        specifications: {},
+        rentalUnit: 'Hourly'
+      }
+    });
+    expect((await createPromise).rentalUnit).toBe('Hourly');
+  });
+
+  it('supports gallery upload, add, setPrimary, reorder, delete and implements payload normalization', async () => {
+    const token = makeValidJwt();
+    localStorage.setItem('aes_token', token);
+    localStorage.setItem('aes_token_expires', new Date(Date.now() + 3600_000).toISOString());
+
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'gallery.png', { type: 'image/png' });
+    const upPromise = firstValueFrom(equipmentService.uploadGalleryImage(77, png, true));
+    const upReq = httpMock.expectOne(`${eqUrl}/77/images/upload`);
+    expect(upReq.request.method).toBe('POST');
+    expect(upReq.request.body instanceof FormData).toBe(true);
+    upReq.flush({ success: true, message: 'uploaded', data: { id: 77, name: 'T', category: 'C', district: 'Guntur', ownerId: 2, ownerName: 'O', ownerPhone: null, baseRent: 1000, operatorFee: 0, deposit: 0, rating: 0, reviews: 0, available: true, status: 'Pending', image: '/uploads/equipment/g.png', description: 'D', specifications: {}, images: [{ id: 10, imageUrl: '/uploads/equipment/g.png', displayOrder: 0, isPrimary: true }], implements: [] } });
+    expect((await upPromise).images?.length).toBe(1);
+
+    const addPromise = firstValueFrom(equipmentService.addGalleryImage(77, { imageUrl: '/images/two.png', isPrimary: false }));
+    const addReq = httpMock.expectOne(`${eqUrl}/77/images`);
+    expect(addReq.request.body).toEqual({ imageUrl: '/images/two.png', isPrimary: false });
+    addReq.flush({ success: true, message: 'ok', data: { id: 77, name: 'T', category: 'C', district: 'Guntur', ownerId: 2, ownerName: 'O', ownerPhone: null, baseRent: 1000, operatorFee: 0, deposit: 0, rating: 0, reviews: 0, available: true, status: 'Pending', image: '/uploads/equipment/g.png', description: 'D', specifications: {}, images: [{ id: 10, imageUrl: '/uploads/equipment/g.png', displayOrder: 0, isPrimary: true }, { id: 11, imageUrl: '/images/two.png', displayOrder: 1, isPrimary: false }], implements: [] } });
+    expect((await addPromise).images?.length).toBe(2);
+
+    const primPromise = firstValueFrom(equipmentService.setPrimaryImage(77, 11));
+    httpMock.expectOne(r => r.url === `${eqUrl}/77/images/11/primary` && r.method === 'PATCH').flush({ success: true, message: 'ok', data: { id: 77, image: '/images/two.png' } });
+    expect((await primPromise).image).toBe('/images/two.png');
+
+    const reordPromise = firstValueFrom(equipmentService.reorderImages(77, [11, 10]));
+    const reordReq = httpMock.expectOne(`${eqUrl}/77/images/reorder`);
+    expect(reordReq.request.body).toEqual({ imageIds: [11, 10] });
+    reordReq.flush({ success: true, message: 'ok', data: { id: 77 } });
+    await reordPromise;
+
+    const delPromise = firstValueFrom(equipmentService.deleteGalleryImage(77, 10));
+    httpMock.expectOne(r => r.url === `${eqUrl}/77/images/10` && r.method === 'DELETE').flush({ success: true, message: 'ok', data: { id: 77 } });
+    await delPromise;
+  });
 });
