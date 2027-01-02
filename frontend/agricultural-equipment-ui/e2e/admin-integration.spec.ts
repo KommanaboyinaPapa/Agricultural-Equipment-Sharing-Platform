@@ -171,7 +171,7 @@ test.describe('Part C: Live Admin Workflow E2E Verification', () => {
       await page.locator('select[formcontrolname=role]').selectOption('Admin');
       await page.locator('form button[type=submit]').click();
       await expect(page).toHaveURL(/\/admin$/);
-      await expect(page.getByText('Total users')).toBeVisible();
+      await expect(page.getByText('Total users', { exact: true })).toBeVisible();
       await page.waitForLoadState('networkidle');
 
       const adminToken = await page.evaluate(() => localStorage.getItem('aes_token'));
@@ -182,7 +182,7 @@ test.describe('Part C: Live Admin Workflow E2E Verification', () => {
       await expect(page.getByRole('heading', { name: eqApproveName })).toBeVisible();
       await expect(page.getByText('Pending', { exact: true }).first()).toBeVisible();
       await page.goto('/admin');
-      await expect(page.getByText('Total users')).toBeVisible();
+      await expect(page.getByText('Total users', { exact: true })).toBeVisible();
       await page.waitForLoadState('networkidle');
 
       // 3. Pending equipment verification: approve one, reject one
@@ -214,7 +214,7 @@ test.describe('Part C: Live Admin Workflow E2E Verification', () => {
 
       // Reload and confirm verification status persisted
       await page.reload();
-      await expect(page.getByText('Total users')).toBeVisible();
+      await expect(page.getByText('Total users', { exact: true })).toBeVisible();
       await page.waitForLoadState('networkidle');
       await page.getByRole('button', { name: 'Verifications' }).click();
       await page.getByRole('button', { name: 'Approved', exact: true }).click();
@@ -249,7 +249,7 @@ test.describe('Part C: Live Admin Workflow E2E Verification', () => {
       const disputeId = (await dispRes.json()).data.id as number;
 
       await page.goto('/admin');
-      await expect(page.getByText('Total users')).toBeVisible();
+      await expect(page.getByText('Total users', { exact: true })).toBeVisible();
       await page.waitForLoadState('networkidle');
 
       // 5. Category listing + create + update (then deactivate temporary category)

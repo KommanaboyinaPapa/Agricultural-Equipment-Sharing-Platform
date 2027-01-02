@@ -92,7 +92,7 @@ test.describe('Phase 8: Responsive Desktop/Tablet/Mobile, AP Districts & Console
       await page.locator('select[formcontrolname=role]').selectOption('Admin');
       await page.locator('form button[type=submit]').click();
       await expect(page).toHaveURL(/\/admin$/);
-      await expect(page.getByText('Total users')).toBeVisible();
+      await expect(page.getByText('Total users', { exact: true })).toBeVisible();
       await page.waitForLoadState('networkidle');
       await page.getByRole('button', { name: 'Analytics' }).click();
       await expect(page.getByText('District-wise utilization & revenue')).toBeVisible();
